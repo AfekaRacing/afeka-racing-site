@@ -2,6 +2,46 @@
   "updates": [
     {
       "date": "2026-12-02",
+      "title": "תרחיש חדש: משך המרוץ",
+      "param": "race_hours",
+      "old": 24,
+      "new": 17,
+      "by": "מכנית",
+      "source": "תרחיש חדש",
+      "link": "https://notebook.google.com/notebook/c9f8e0ed-18d0-4780-8801-f5635a708e87"
+    },
+    {
+      "date": "2026-12-02",
+      "title": "תרחיש חדש: סוללה מלאה",
+      "param": "battery_full_wh",
+      "old": 8550,
+      "new": 5200,
+      "by": "מכנית",
+      "source": "תרחיש חדש",
+      "link": "https://notebook.google.com/notebook/c9f8e0ed-18d0-4780-8801-f5635a708e87"
+    },
+    {
+      "date": "2026-12-02",
+      "title": "תרחיש חדש: קצב טעינה",
+      "param": "charge_rate_wh_min",
+      "old": 150,
+      "new": 50,
+      "by": "מכנית",
+      "source": "תרחיש חדש",
+      "link": "https://notebook.google.com/notebook/c9f8e0ed-18d0-4780-8801-f5635a708e87"
+    },
+    {
+      "date": "2026-12-02",
+      "title": "תרחיש חדש: זמן עצירה מינימלי",
+      "param": "min_stop_min",
+      "old": 30,
+      "new": 113,
+      "by": "מכנית",
+      "source": "תרחיש חדש",
+      "link": "https://notebook.google.com/notebook/c9f8e0ed-18d0-4780-8801-f5635a708e87"
+    },
+    {
+      "date": "2026-12-02",
       "title": "הוזנו הערכים הראשונים",
       "param": null,
       "old": null,
