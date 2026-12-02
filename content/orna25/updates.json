@@ -2,6 +2,26 @@
   "updates": [
     {
       "date": "2026-12-02",
+      "title": "בדיקת מערכת – לא למזג: זמן הקפה",
+      "param": "lap_time_s",
+      "old": 293,
+      "new": 210,
+      "by": "הנדסת מערכות",
+      "source": "בדיקת מערכת – לא למזג",
+      "link": "https://afeka-racing-site.vercel.app/orna-2-5"
+    },
+    {
+      "date": "2026-12-02",
+      "title": "בדיקת מערכת – לא למזג: אנרגיה להקפה",
+      "param": "lap_energy_wh",
+      "old": 112,
+      "new": 80,
+      "by": "הנדסת מערכות",
+      "source": "בדיקת מערכת – לא למזג",
+      "link": "https://afeka-racing-site.vercel.app/orna-2-5"
+    },
+    {
+      "date": "2026-12-02",
       "title": "הוזנו הערכים הראשונים",
       "param": null,
       "old": null,
