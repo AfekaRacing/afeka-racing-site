@@ -1,0 +1,26 @@
+{
+  "id": "scenario-mx5z72a7",
+  "name": "תרחיש חדש",
+  "explanation": "asdasd",
+  "created": "2026-12-02",
+  "team": "מכנית",
+  "source": "https://notebook.google.com/notebook/c9f8e0ed-18d0-4780-8801-f5635a708e87",
+  "values": {
+    "race_hours": 17,
+    "battery_full_wh": 5200,
+    "charge_rate_wh_min": 50,
+    "min_stop_min": 113
+  },
+  "criteria": {
+    "question": "שאלה טובה מה זה אומר",
+    "cost": "אין כסף כרגע",
+    "readyDate": "sdad",
+    "meetsMilestone": "כן",
+    "risk": "בינוני",
+    "riskNote": "fdsa",
+    "resources": "asdasd",
+    "safety": "עומד",
+    "safetyRef": "sdasad",
+    "assumptions": "sdqds"
+  }
+}
