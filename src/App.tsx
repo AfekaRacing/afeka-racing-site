@@ -13,6 +13,7 @@ const Join = lazy(() => import('./pages/Join'))
 const Gallery = lazy(() => import('./pages/Gallery'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 const Docs = lazy(() => import('./pages/Docs'))
+const Orna25 = lazy(() => import('./pages/Orna25'))
 
 export default function App() {
   return (
@@ -29,6 +30,8 @@ export default function App() {
             <Route path="join" element={<Join />} />
             <Route path="tasks" element={<Tasks />} />
             <Route path="docs" element={<Docs />} />
+            <Route path="orna-2-5" element={<Orna25 />} />
+            <Route path="orna-2-5/:tab" element={<Orna25 />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

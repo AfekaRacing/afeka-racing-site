@@ -1,0 +1,158 @@
+// טוען את קבצי התוכן של אורנע 2.5 (content/orna25). אין כאן מספרים, רק טיפוסים ועזרים.
+import paramsFile from '../../content/orna25/params.json'
+import projectsFile from '../../content/orna25/projects.json'
+import updatesFile from '../../content/orna25/updates.json'
+import decisionsFile from '../../content/orna25/decisions.json'
+import processMd from '../../content/orna25/decision-process.md?raw'
+import type { Values } from './model'
+
+export type Param = {
+  id: string
+  label: string
+  value: number | number[]
+  display?: string
+  unit: string
+  min: number
+  max: number
+  step: number
+  group: string
+  input: boolean
+  tornado?: boolean
+  startHour?: number
+  source: string
+  status: string
+  owner: string
+  updated: string
+  note: string
+}
+
+export type Criteria = {
+  question: string
+  cost: string
+  readyDate: string
+  meetsMilestone: string
+  risk: string
+  riskNote: string
+  resources: string
+  safety: string
+  safetyRef: string
+  assumptions: string
+}
+
+export type Change = { param: string; low: number | null; high: number | null }
+
+export type Project = {
+  id: string
+  name: string
+  team: string
+  owner: string
+  status: string
+  decisionStatus: string
+  description: string
+  changes: Change[]
+  confidence: string
+  criteria: Criteria
+}
+
+export type Update = {
+  date: string
+  title: string
+  param: string | null
+  old: number | null
+  new: number | null
+  by: string
+  source: string
+  link: string
+}
+
+export type Decision = {
+  date: string
+  question: string
+  alternatives: string
+  decided: string
+  reasons: string
+  by: string
+  actions: string
+  project?: string
+  update?: string
+}
+
+export type Scenario = {
+  id: string
+  name: string
+  explanation: string
+  created: string
+  values: Values
+  criteria: Criteria
+  approved?: boolean
+}
+
+export const groups: { id: string; label: string }[] = paramsFile.groups
+export const statuses: string[] = paramsFile.statuses
+export const params = paramsFile.params as unknown as Param[]
+export const presets = paramsFile.presets as unknown as { id: string; label: string; source: string; values: Values }[]
+export const sanityChecks = paramsFile.sanityChecks as unknown as {
+  id: string
+  label: string
+  values: Values
+  compareTo: string
+  note?: string
+}[]
+export const tornadoPct: number = paramsFile.tornadoPct
+
+export const decisionStatuses: { id: string; who: string; when: string }[] = projectsFile.decisionStatuses
+export const projects = projectsFile.projects as Project[]
+export const updates = [...(updatesFile.updates as Update[])].sort((a, b) => b.date.localeCompare(a.date))
+export const decisions = [...(decisionsFile.decisions as Decision[])].sort((a, b) => b.date.localeCompare(a.date))
+export { processMd }
+
+const approvedFiles = import.meta.glob('../../content/orna25/scenarios/*.json', { eager: true, import: 'default' })
+export const approvedScenarios: Scenario[] = Object.values(approvedFiles).map((s) => ({
+  ...(s as Scenario),
+  approved: true,
+}))
+
+export const paramById = Object.fromEntries(params.map((p) => [p.id, p])) as Record<string, Param>
+export const inputParams = params.filter((p) => p.input)
+
+export const officialValues: Values = Object.fromEntries(params.map((p) => [p.id, p.value]))
+
+export const pv = (id: string) => paramById[id]?.value as number
+
+export const TBD = '[להשלים]'
+
+export const emptyCriteria = (): Criteria => ({
+  question: '',
+  cost: '',
+  readyDate: '',
+  meetsMilestone: '',
+  risk: '',
+  riskNote: '',
+  resources: '',
+  safety: 'לא נבדק',
+  safetyRef: '',
+  assumptions: '',
+})
+
+const nf = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 2 })
+export const fmt = (n: number) => (Number.isFinite(n) ? nf.format(n) : '—')
+export const fmtInt = (n: number) => (Number.isFinite(n) ? nf.format(Math.round(n)) : '—')
+export const signed = (n: number) => (n > 0 ? `+${fmtInt(n)}` : n < 0 ? `−${fmtInt(-n)}` : '0')
+
+export const fmtDuration = (s: number) => {
+  if (!Number.isFinite(s)) return '—'
+  const m = Math.round(s / 60)
+  const h = Math.floor(m / 60)
+  return h ? `${h}:${String(m % 60).padStart(2, '0')} שע׳` : `${m} דק׳`
+}
+
+/** רק הערכים ששונים מהרשמיים */
+export function diffValues(v: Values): Values {
+  const out: Values = {}
+  for (const p of inputParams) {
+    if (JSON.stringify(v[p.id]) !== JSON.stringify(p.value)) out[p.id] = v[p.id]
+  }
+  return out
+}
+
+export const withOfficial = (diff: Values): Values => ({ ...officialValues, ...diff })

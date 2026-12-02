@@ -1,0 +1,621 @@
+{
+  "groups": [
+    {
+      "id": "track",
+      "label": "מסלול ותחרות"
+    },
+    {
+      "id": "battery",
+      "label": "סוללה וטעינה"
+    },
+    {
+      "id": "drivers",
+      "label": "נהגים"
+    },
+    {
+      "id": "pace",
+      "label": "קצב וצריכה"
+    },
+    {
+      "id": "solar",
+      "label": "סולארי"
+    },
+    {
+      "id": "drive",
+      "label": "הנעה"
+    }
+  ],
+  "statuses": [
+    "נמדד",
+    "מחושב",
+    "הנחה",
+    "בבדיקה",
+    "לאמת"
+  ],
+  "params": [
+    {
+      "id": "race_hours",
+      "label": "משך המרוץ",
+      "value": 24,
+      "unit": "שעות",
+      "min": 6,
+      "max": 24,
+      "step": 1,
+      "group": "track",
+      "input": true,
+      "source": "תקנון iESC",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה זמן נמשך המרוץ. כל ההקפות, העצירות וההחלפות צריכות להיכנס בזמן הזה.",
+      "tornado": false
+    },
+    {
+      "id": "lap_km",
+      "label": "אורך הקפה",
+      "value": 4.0,
+      "unit": "ק\"מ",
+      "min": 1,
+      "max": 10,
+      "step": 0.1,
+      "group": "track",
+      "input": true,
+      "source": "מסלול Zolder, דוח הטלמטריה",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "האורך של הקפה אחת. ממנו מחשבים כמה קילומטרים נסענו.",
+      "tornado": false
+    },
+    {
+      "id": "target_laps",
+      "label": "היעד לבלגיה 2028",
+      "value": 320,
+      "unit": "הקפות",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "group": "track",
+      "input": false,
+      "source": "יעד המועדון",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "מספר ההקפות שאנחנו רוצים להגיע אליו עם אורנע 2.5."
+    },
+    {
+      "id": "battery_full_wh",
+      "label": "סוללה מלאה",
+      "value": 8550,
+      "unit": "Wh",
+      "min": 4000,
+      "max": 12000,
+      "step": 50,
+      "group": "battery",
+      "input": true,
+      "source": "קוד האסטרטגיה Final_Project_Current_Lap.py",
+      "status": "לאמת",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה אנרגיה יש בסוללה טעונה. לאמת: בגיליון ההשוואה השמיש הוא 8,000 Wh, ובמסמך האסטרטגיה כתוב 9 kWh."
+    },
+    {
+      "id": "battery_floor_wh",
+      "label": "רצפת הסוללה",
+      "value": 450,
+      "unit": "Wh",
+      "min": 0,
+      "max": 2000,
+      "step": 50,
+      "group": "battery",
+      "input": true,
+      "source": "קוד האסטרטגיה Final_Project_Current_Lap.py",
+      "status": "לאמת",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה אנרגיה משאירים תמיד בסוללה כדי לא לפגוע בה. מה שמעל הרצפה הוא מה שאפשר לנסוע עליו (8,100 Wh לסטינט)."
+    },
+    {
+      "id": "charge_rate_wh_min",
+      "label": "קצב טעינה",
+      "value": 150,
+      "unit": "Wh לדקה",
+      "min": 50,
+      "max": 500,
+      "step": 5,
+      "group": "battery",
+      "input": true,
+      "source": "קוד האסטרטגיה Final_Project_Current_Lap.py",
+      "status": "לאמת",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה מהר נכנסת אנרגיה בעצירת טעינה (150 Wh לדקה = 9 kW). לאמת: בגיליון ההשוואה זמני הפיט יוצאים כ-26.7 kW."
+    },
+    {
+      "id": "min_stop_min",
+      "label": "זמן עצירה מינימלי",
+      "value": 30,
+      "unit": "דקות",
+      "min": 0,
+      "max": 120,
+      "step": 1,
+      "group": "battery",
+      "input": true,
+      "source": "הנחה בקוד האסטרטגיה",
+      "status": "הנחה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה זמן לפחות נמשכת עצירת טעינה, גם אם טוענים מעט. לאמת מול התקנון."
+    },
+    {
+      "id": "max_stops",
+      "label": "מקסימום עצירות טעינה",
+      "value": 3,
+      "unit": "עצירות",
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "group": "battery",
+      "input": true,
+      "source": "הנחה בקוד האסטרטגיה",
+      "status": "הנחה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה פעמים מותר לעצור לטעינה במרוץ. לאמת מול התקנון."
+    },
+    {
+      "id": "stint_min",
+      "label": "מגבלת סטינט לנהג",
+      "value": 120,
+      "unit": "דקות",
+      "min": 30,
+      "max": 240,
+      "step": 5,
+      "group": "drivers",
+      "input": true,
+      "source": "הנחה בקוד האסטרטגיה",
+      "status": "הנחה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה זמן נהג אחד נוהג ברצף לפני שמחליפים. לאמת מול התקנון."
+    },
+    {
+      "id": "driver_swap_min",
+      "label": "זמן החלפת נהג",
+      "value": 5,
+      "unit": "דקות",
+      "min": 1,
+      "max": 20,
+      "step": 0.5,
+      "group": "drivers",
+      "input": true,
+      "source": "הנחה בקוד האסטרטגיה",
+      "status": "הנחה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה זמן הרכב עומד בכל החלפת נהג. לאמת מול התקנון."
+    },
+    {
+      "id": "lap_time_s",
+      "label": "זמן הקפה",
+      "value": 293,
+      "unit": "שניות",
+      "min": 150,
+      "max": 400,
+      "step": 0.5,
+      "group": "pace",
+      "input": true,
+      "source": "דוח הטלמטריה 2026: פרופיל המרוץ הפעיל, הקפה 93 (4:53)",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה זמן לוקחת הקפה אחת בקצב מרוץ. הקפה מהירה יותר = יותר הקפות, אבל בדרך כלל גם יותר אנרגיה."
+    },
+    {
+      "id": "lap_energy_wh",
+      "label": "אנרגיה להקפה",
+      "value": 112,
+      "unit": "Wh",
+      "min": 40,
+      "max": 200,
+      "step": 1,
+      "group": "pace",
+      "input": true,
+      "source": "דוח הטלמטריה 2026: 28 Wh/km × הקפה של 4 ק\"מ",
+      "status": "מחושב",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה אנרגיה הרכב צורך בהקפה אחת. פחות אנרגיה = פחות עצירות טעינה."
+    },
+    {
+      "id": "panel_area_m2",
+      "label": "שטח הפאנלים",
+      "value": 2.64,
+      "unit": "מ\"ר",
+      "min": 0,
+      "max": 8,
+      "step": 0.01,
+      "group": "solar",
+      "input": true,
+      "source": "גיליון total lap versions comparison",
+      "status": "בבדיקה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה שטח של תאים סולאריים יש על הרכב. זו אחת משלוש האפשרויות שנבדקו בגיליון, ועוד לא נבחרה אפשרות רשמית."
+    },
+    {
+      "id": "panel_eff_pct",
+      "label": "נצילות הפאנלים",
+      "value": 30,
+      "unit": "%",
+      "min": 5,
+      "max": 40,
+      "step": 0.5,
+      "group": "solar",
+      "input": true,
+      "source": "גיליון total lap versions comparison",
+      "status": "בבדיקה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "איזה חלק מאור השמש הפאנלים הופכים לחשמל. הולך ביחד עם שטח הפאנלים."
+    },
+    {
+      "id": "irradiance_wh_m2",
+      "label": "קרינת שמש לפי שעה",
+      "value": [
+        549,
+        442,
+        297,
+        137,
+        20,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        11,
+        107,
+        262,
+        403,
+        495,
+        460,
+        607,
+        611
+      ],
+      "unit": "Wh/m²",
+      "min": 0,
+      "max": 1000,
+      "step": 1,
+      "group": "solar",
+      "input": true,
+      "startHour": 13,
+      "source": "גיליון total lap versions comparison: ממוצע בזולדר בספטמבר",
+      "status": "מחושב",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה אור שמש מגיע לכל מ\"ר בכל שעה במרוץ, החל מ-13:00. בלילה אין קרינה, ולכן הסוללה עובדת לבד."
+    },
+    {
+      "id": "plan_lap_s",
+      "label": "זמן הקפה בתכנון 2026",
+      "value": 210,
+      "unit": "שניות",
+      "min": 150,
+      "max": 400,
+      "step": 0.5,
+      "group": "pace",
+      "input": false,
+      "source": "גיליון ההשוואה, וקצב \"בסיס\" בקוד האסטרטגיה",
+      "status": "הנחה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "זמן ההקפה שתכננו לפני המרוץ."
+    },
+    {
+      "id": "plan_lap_wh",
+      "label": "אנרגיה להקפה בתכנון 2026",
+      "value": 80,
+      "unit": "Wh",
+      "min": 40,
+      "max": 200,
+      "step": 1,
+      "group": "pace",
+      "input": false,
+      "source": "גיליון ההשוואה, וקצב \"בסיס\" בקוד האסטרטגיה",
+      "status": "הנחה",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "האנרגיה להקפה שתכננו לפני המרוץ."
+    },
+    {
+      "id": "plan_laps",
+      "label": "הקפות בתכנון 2026",
+      "value": 294,
+      "unit": "הקפות",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "group": "pace",
+      "input": false,
+      "source": "גיליון total lap versions comparison (בהנחת 12.5 הקפות לשעה ו-81–85 Wh להקפה)",
+      "status": "מחושב",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה הקפות הגיליון חזה לפני המרוץ. יצא כ-294 בכל שלוש אפשרויות הפאנלים."
+    },
+    {
+      "id": "actual_lap_profile_s",
+      "label": "זמן הקפה בפרופיל המרוץ 2026",
+      "value": 293,
+      "display": "4:53",
+      "unit": "דקות",
+      "min": 0,
+      "max": 500,
+      "step": 0.5,
+      "group": "pace",
+      "input": false,
+      "source": "דוח הטלמטריה 2026: פרופיל המרוץ הפעיל, הקפה 93",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "הקפה טיפוסית בקצב המרוץ, בלי עצירות."
+    },
+    {
+      "id": "actual_lap_wh",
+      "label": "אנרגיה להקפה בפועל 2026",
+      "value": 112,
+      "unit": "Wh",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "group": "pace",
+      "input": false,
+      "source": "דוח הטלמטריה 2026: 28 Wh/km × 4 ק\"מ",
+      "status": "מחושב",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "בערך, לפי הצריכה הממוצעת לקילומטר."
+    },
+    {
+      "id": "actual_laps",
+      "label": "הקפות בפועל 2026",
+      "value": 197,
+      "unit": "הקפות",
+      "min": 0,
+      "max": 500,
+      "step": 1,
+      "group": "pace",
+      "input": false,
+      "source": "דוח הטלמטריה 2026",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה הקפות אורנע 2 עשתה בבלגיה 2026, כולל הזמן שהלך על תקלות."
+    },
+    {
+      "id": "actual_km",
+      "label": "קילומטרים בפועל 2026",
+      "value": 788,
+      "unit": "ק\"מ",
+      "min": 0,
+      "max": 2000,
+      "step": 1,
+      "group": "pace",
+      "input": false,
+      "source": "דוח הטלמטריה 2026",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "המרחק שנסענו ב-24 השעות."
+    },
+    {
+      "id": "actual_net_kwh",
+      "label": "אנרגיה נטו בפועל 2026",
+      "value": 22.3,
+      "unit": "kWh",
+      "min": 0,
+      "max": 60,
+      "step": 0.1,
+      "group": "pace",
+      "input": false,
+      "source": "דוח הטלמטריה 2026",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה אנרגיה הרכב צרך בכל המרוץ."
+    },
+    {
+      "id": "actual_wh_km",
+      "label": "צריכה בפועל 2026",
+      "value": 28,
+      "unit": "Wh/km",
+      "min": 0,
+      "max": 100,
+      "step": 0.5,
+      "group": "pace",
+      "input": false,
+      "source": "דוח הטלמטריה 2026",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "כמה אנרגיה לקילומטר. בהקפה של 4 ק\"מ זה בערך 112 Wh."
+    },
+    {
+      "id": "actual_best_lap_s",
+      "label": "ההקפה המהירה 2026",
+      "value": 246.8,
+      "display": "4:06.8",
+      "unit": "דקות",
+      "min": 150,
+      "max": 400,
+      "step": 0.1,
+      "group": "pace",
+      "input": false,
+      "source": "דוח הטלמטריה 2026",
+      "status": "נמדד",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "ההקפה הכי מהירה שלנו במרוץ."
+    },
+    {
+      "id": "motor_peak_torque_nm",
+      "label": "מומנט מרבי במודל המנוע",
+      "value": 65,
+      "unit": "Nm",
+      "min": 0,
+      "max": 200,
+      "step": 0.5,
+      "group": "drive",
+      "input": false,
+      "source": "מודל Ignite, motor_specs.m",
+      "status": "לאמת",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "המומנט עד 3,000 סל\"ד. לאמת לאיזה מנוע העקום הזה שייך. ישמש בגרסה 2 של המודל."
+    },
+    {
+      "id": "motor_base_rpm",
+      "label": "סל\"ד שבו המומנט מתחיל לרדת",
+      "value": 3000,
+      "unit": "סל\"ד",
+      "min": 0,
+      "max": 10000,
+      "step": 100,
+      "group": "drive",
+      "input": false,
+      "source": "מודל Ignite, motor_specs.m",
+      "status": "לאמת",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "מכאן והלאה המנוע עובד בהספק קבוע והמומנט יורד."
+    },
+    {
+      "id": "motor_torque_8000_nm",
+      "label": "מומנט ב-8,000 סל\"ד",
+      "value": 23.87,
+      "unit": "Nm",
+      "min": 0,
+      "max": 200,
+      "step": 0.01,
+      "group": "drive",
+      "input": false,
+      "source": "מודל Ignite, motor_specs.m",
+      "status": "לאמת",
+      "owner": "[להשלים]",
+      "updated": "2026-12-02",
+      "note": "המומנט בסוף העקום."
+    }
+  ],
+  "presets": [
+    {
+      "id": "actual-2026",
+      "label": "בפועל 2026",
+      "source": "דוח הטלמטריה 2026",
+      "values": {
+        "lap_time_s": 293,
+        "lap_energy_wh": 112
+      }
+    },
+    {
+      "id": "pace-fast",
+      "label": "קצב מהיר",
+      "source": "טבלת התכנון בקוד האסטרטגיה",
+      "values": {
+        "lap_time_s": 189,
+        "lap_energy_wh": 88
+      }
+    },
+    {
+      "id": "pace-fast-mid",
+      "label": "מהיר-בינוני",
+      "source": "טבלת התכנון בקוד האסטרטגיה",
+      "values": {
+        "lap_time_s": 199.5,
+        "lap_energy_wh": 84
+      }
+    },
+    {
+      "id": "pace-base",
+      "label": "בסיס (תכנון 2026)",
+      "source": "טבלת התכנון בקוד האסטרטגיה",
+      "values": {
+        "lap_time_s": 210,
+        "lap_energy_wh": 80
+      }
+    },
+    {
+      "id": "pace-slow-mid",
+      "label": "איטי-בינוני",
+      "source": "טבלת התכנון בקוד האסטרטגיה",
+      "values": {
+        "lap_time_s": 220.5,
+        "lap_energy_wh": 76
+      }
+    },
+    {
+      "id": "pace-slow",
+      "label": "איטי",
+      "source": "טבלת התכנון בקוד האסטרטגיה",
+      "values": {
+        "lap_time_s": 231,
+        "lap_energy_wh": 72
+      }
+    },
+    {
+      "id": "solar-a",
+      "label": "פאנלים 2.64 מ\"ר ב-30%",
+      "source": "גיליון total lap versions comparison",
+      "values": {
+        "panel_area_m2": 2.64,
+        "panel_eff_pct": 30
+      }
+    },
+    {
+      "id": "solar-b",
+      "label": "פאנלים 3.24 מ\"ר ב-27%",
+      "source": "גיליון total lap versions comparison",
+      "values": {
+        "panel_area_m2": 3.24,
+        "panel_eff_pct": 27
+      }
+    },
+    {
+      "id": "solar-c",
+      "label": "פאנלים 6 מ\"ר ב-20%",
+      "source": "גיליון total lap versions comparison",
+      "values": {
+        "panel_area_m2": 6,
+        "panel_eff_pct": 20
+      }
+    }
+  ],
+  "sanityChecks": [
+    {
+      "id": "actual",
+      "label": "ערכי 2026 בפועל",
+      "values": {
+        "lap_time_s": 293,
+        "lap_energy_wh": 112
+      },
+      "compareTo": "actual_laps",
+      "note": "המודל מניח מרוץ נקי. בבלגיה 2026 היו תקלות וארבע עצירות ארוכות לתיקונים, שעלו כ-60 הקפות (עמוד בלגיה 2026). המודל לא כולל זמן תיקונים, ולכן הוא יוצא גבוה מהתוצאה בפועל."
+    },
+    {
+      "id": "plan",
+      "label": "ערכי התכנון 2026",
+      "values": {
+        "lap_time_s": 210,
+        "lap_energy_wh": 80
+      },
+      "compareTo": "plan_laps",
+      "note": "הגיליון הניח 12.5 הקפות לשעה, כלומר קצב ממוצע שכבר כולל את כל העצירות. המודל מחשב את העצירות בנפרד מזמן ההקפה של 210 שניות, וזה מה שיוצר את הפער. צריך לבדוק איזו הנחה נכונה יותר."
+    }
+  ],
+  "tornadoPct": 5
+}

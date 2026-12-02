@@ -1,0 +1,116 @@
+{
+  "decisionStatuses": [
+    { "id": "בהגדרה", "who": "[להשלים]", "when": "[להשלים]" },
+    { "id": "חלופות בהכנה", "who": "[להשלים]", "when": "[להשלים]" },
+    { "id": "ממתין לדיון", "who": "[להשלים]", "when": "[להשלים]" },
+    { "id": "הוחלט", "who": "[להשלים]", "when": "[להשלים]" },
+    { "id": "ב-DR", "who": "[להשלים]", "when": "[להשלים]" },
+    { "id": "אושר לייצור", "who": "[להשלים]", "when": "[להשלים]" },
+    { "id": "נדחה", "who": "[להשלים]", "when": "[להשלים]" }
+  ],
+  "projects": [
+    {
+      "id": "new-motor",
+      "name": "מנוע חדש",
+      "team": "הנעה",
+      "owner": "[להשלים]",
+      "status": "בבדיקה",
+      "decisionStatus": "בהגדרה",
+      "description": "בדיקת מנוע חדש לאורנע 2.5. נתוני המנוע והנצילות עוד לא מאומתים.",
+      "changes": [
+        { "param": "lap_energy_wh", "low": null, "high": null },
+        { "param": "lap_time_s", "low": null, "high": null }
+      ],
+      "confidence": "[להשלים]",
+      "criteria": {
+        "question": "[להשלים]",
+        "cost": "[להשלים]",
+        "readyDate": "[להשלים]",
+        "meetsMilestone": "",
+        "risk": "",
+        "riskNote": "[להשלים]",
+        "resources": "[להשלים]",
+        "safety": "לא נבדק",
+        "safetyRef": "[להשלים]",
+        "assumptions": "[להשלים]"
+      }
+    },
+    {
+      "id": "soc-charging",
+      "name": "מודל טעינה לפי SOC",
+      "team": "אסטרטגיה",
+      "owner": "[להשלים]",
+      "status": "בתהליך",
+      "decisionStatus": "בהגדרה",
+      "description": "עקום טעינה שתלוי במצב הסוללה (charging_model.py). הערכים בקוד הם לדוגמה בלבד, ולכן הם לא נכנסים לחישוב הרשמי.",
+      "changes": [
+        { "param": "charge_rate_wh_min", "low": null, "high": null }
+      ],
+      "confidence": "[להשלים]",
+      "criteria": {
+        "question": "[להשלים]",
+        "cost": "[להשלים]",
+        "readyDate": "[להשלים]",
+        "meetsMilestone": "",
+        "risk": "",
+        "riskNote": "[להשלים]",
+        "resources": "[להשלים]",
+        "safety": "לא נבדק",
+        "safetyRef": "[להשלים]",
+        "assumptions": "[להשלים]"
+      }
+    },
+    {
+      "id": "segment-speed",
+      "name": "פרופיל מהירות לפי מקטעים",
+      "team": "אסטרטגיה",
+      "owner": "[להשלים]",
+      "status": "בתהליך",
+      "decisionStatus": "חלופות בהכנה",
+      "description": "חלוקת המסלול ל-9 מקטעים ומהירות מתוכננת לכל מקטע, כדי לאזן בין זמן הקפה לאנרגיה.",
+      "changes": [
+        { "param": "lap_energy_wh", "low": null, "high": null },
+        { "param": "lap_time_s", "low": null, "high": null }
+      ],
+      "confidence": "[להשלים]",
+      "criteria": {
+        "question": "[להשלים]",
+        "cost": "[להשלים]",
+        "readyDate": "[להשלים]",
+        "meetsMilestone": "",
+        "risk": "",
+        "riskNote": "[להשלים]",
+        "resources": "[להשלים]",
+        "safety": "לא נבדק",
+        "safetyRef": "[להשלים]",
+        "assumptions": "[להשלים]"
+      }
+    },
+    {
+      "id": "battery-rules",
+      "name": "אימות נתוני סוללה וטעינה מול התקנון",
+      "team": "חשמל",
+      "owner": "[להשלים]",
+      "status": "לאמת",
+      "decisionStatus": "בהגדרה",
+      "description": "יש שלושה ערכים שונים לאנרגיה השמישה (8,100, 8,000 ו-9,000 Wh) ושני ערכים לקצב הטעינה (9 kW ו-26.7 kW). צריך לבדוק מול התקנון ומול הסוללה עצמה.",
+      "changes": [
+        { "param": "battery_full_wh", "low": null, "high": null },
+        { "param": "charge_rate_wh_min", "low": null, "high": null }
+      ],
+      "confidence": "[להשלים]",
+      "criteria": {
+        "question": "[להשלים]",
+        "cost": "[להשלים]",
+        "readyDate": "[להשלים]",
+        "meetsMilestone": "",
+        "risk": "",
+        "riskNote": "[להשלים]",
+        "resources": "[להשלים]",
+        "safety": "לא נבדק",
+        "safetyRef": "[להשלים]",
+        "assumptions": "[להשלים]"
+      }
+    }
+  ]
+}
