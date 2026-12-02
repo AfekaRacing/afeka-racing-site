@@ -1,0 +1,24 @@
+{
+  "id": "scenario-mx5z0zr5",
+  "name": "בדיקת מערכת – לא למזג",
+  "explanation": "הצעת בדיקה של הטופס. נסגרת בלי מיזוג.",
+  "created": "2026-12-02",
+  "team": "הנדסת מערכות",
+  "source": "https://afeka-racing-site.vercel.app/orna-2-5",
+  "values": {
+    "lap_time_s": 210,
+    "lap_energy_wh": 80
+  },
+  "criteria": {
+    "question": "בדיקה שהשליחה עובדת",
+    "cost": "0",
+    "readyDate": "בדיקה",
+    "meetsMilestone": "",
+    "risk": "נמוך",
+    "riskNote": "",
+    "resources": "בדיקה",
+    "safety": "עומד",
+    "safetyRef": "",
+    "assumptions": "בדיקה"
+  }
+}
