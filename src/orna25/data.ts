@@ -4,7 +4,7 @@ import projectsFile from '../../content/orna25/projects.json'
 import updatesFile from '../../content/orna25/updates.json'
 import decisionsFile from '../../content/orna25/decisions.json'
 import processMd from '../../content/orna25/decision-process.md?raw'
-import type { Values } from './model'
+import type { Values } from './model.js'
 
 export type Param = {
   id: string
@@ -99,6 +99,8 @@ export const sanityChecks = paramsFile.sanityChecks as unknown as {
   note?: string
 }[]
 export const tornadoPct: number = paramsFile.tornadoPct
+export const baseline = paramsFile.baseline as unknown as { label: string; note: string; values: Values }
+export const teams: string[] = paramsFile.teams
 
 export const decisionStatuses: { id: string; who: string; when: string }[] = projectsFile.decisionStatuses
 export const projects = projectsFile.projects as Project[]

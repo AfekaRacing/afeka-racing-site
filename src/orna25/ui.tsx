@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { orna25Page as t } from '../data/orna25'
 import { fmt, fmtInt, paramById, signed, TBD, type Criteria, type Param } from './data'
-import type { Values } from './model'
+import type { Values } from './model.js'
 
 const clamp = (n: number, p: Param) => Math.min(p.max, Math.max(p.min, n))
 

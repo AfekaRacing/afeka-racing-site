@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { orna25Page as t } from '../data/orna25'
 import {
   approvedScenarios,
+  baseline,
   decisions,
   decisionStatuses,
   diffValues,
@@ -12,17 +13,20 @@ import {
   inputParams,
   officialValues,
   paramById,
+  params,
   projects,
   TBD,
+  teams,
   updates,
   withOfficial,
   type Criteria,
   type Project,
   type Scenario,
 } from './data'
-import { compute, type Values } from './model'
+import { compute, type Values } from './model.js'
 import type { Process } from './process'
 import { decodeShare, encodeShare, storageWorks, useOrna25 } from './store'
+import { build, validate, type ParamsFile } from './suggest.js'
 import { CriteriaCard, Delta, Num, ParamField, ParamValue, safetyOk, sanitizeValues, StatusBadge, Tbd } from './ui'
 
 const officialLaps = () => compute(officialValues).laps
@@ -392,7 +396,7 @@ export function Scenarios() {
         </>
       )}
 
-      <CompareTable />
+      <CompareTable always />
     </div>
   )
 }
@@ -412,16 +416,22 @@ function ScenarioPreview({ s }: { s: Scenario }) {
 }
 
 /* ===== השוואה ===== */
-type Item = { key: string; name: string; laps: React.ReactNode; criteria: Criteria }
+type Item = { key: string; name: string; laps: React.ReactNode; criteria?: Criteria; fixed?: boolean }
 
-function CompareTable() {
+function CompareTable({ always = false }: { always?: boolean }) {
   const c = t.compare
   const cr = t.criteria
   const { compare, scenarios, clearCompare, recommendation, setRecommendation } = useOrna25()
-  if (!compare.length) return null
+  if (!compare.length && !always) return null
 
   const base = officialLaps()
-  const items: Item[] = compare
+  const baseLaps = lapsOf(withOfficial(baseline.values))
+  // שתי עמודות קבועות: הרשמי ונקודת ההתחלה, כדי שתמיד יהיה מול מה להשוות
+  const fixed: Item[] = [
+    { key: 'official', name: c.official, laps: <><Num>{fmtInt(base)}</Num> ({c.reference})</>, fixed: true },
+    { key: 'baseline', name: baseline.label, laps: <><Num>{fmtInt(baseLaps)}</Num> · <Delta n={baseLaps - base} /></>, fixed: true },
+  ]
+  const picked: Item[] = compare
     .map((key): Item | null => {
       const [kind, id] = [key.slice(0, 1), key.slice(2)]
       if (kind === 'p') {
@@ -431,31 +441,40 @@ function CompareTable() {
       const s = kind === 'a' ? approvedScenarios.find((x) => x.id === id) : scenarios.find((x) => x.id === id)
       if (!s) return null
       const v = kind === 'a' ? withOfficial(s.values) : s.values
-      return { key, name: s.name || t.scenarios.defaultName, laps: <Delta n={lapsOf(v) - base} />, criteria: s.criteria }
+      return {
+        key,
+        name: s.name || t.scenarios.defaultName,
+        laps: <><Num>{fmtInt(lapsOf(v))}</Num> · <Delta n={lapsOf(v) - base} /></>,
+        criteria: s.criteria,
+      }
     })
     .filter((x): x is Item => !!x)
+  const items = [...fixed, ...picked]
+  const crit = (get: (c: Criteria) => React.ReactNode) => (i: Item) => (i.criteria ? get(i.criteria) : '—')
 
   const rows: [string, (i: Item) => React.ReactNode][] = [
     [cr.laps, (i) => i.laps],
-    [cr.cost, (i) => <Tbd text={i.criteria.cost} />],
-    [cr.readyDate, (i) => <Tbd text={i.criteria.readyDate} />],
-    [cr.milestone, (i) => <Tbd text={i.criteria.meetsMilestone} />],
-    [cr.risk, (i) => <Tbd text={i.criteria.risk} />],
-    [cr.resources, (i) => <Tbd text={i.criteria.resources} />],
-    [cr.safety, (i) => <span className={safetyOk(i.criteria) ? '' : 'o25-bad'}>{i.criteria.safety}</span>],
-    [cr.assumptions, (i) => <Tbd text={i.criteria.assumptions} />],
+    [cr.cost, crit((x) => <Tbd text={x.cost} />)],
+    [cr.readyDate, crit((x) => <Tbd text={x.readyDate} />)],
+    [cr.milestone, crit((x) => <Tbd text={x.meetsMilestone} />)],
+    [cr.risk, crit((x) => <Tbd text={x.risk} />)],
+    [cr.resources, crit((x) => <Tbd text={x.resources} />)],
+    [cr.safety, crit((x) => <span className={safetyOk(x) ? '' : 'o25-bad'}>{x.safety}</span>)],
+    [cr.assumptions, crit((x) => <Tbd text={x.assumptions} />)],
   ]
 
   return (
     <div className="o25-card o25-compare">
       <div className="o25-card__head">
         <h2>{c.title}</h2>
-        <button type="button" className="o25-link" onClick={clearCompare}>
-          {c.clear}
-        </button>
+        {compare.length > 0 && (
+          <button type="button" className="o25-link" onClick={clearCompare}>
+            {c.clear}
+          </button>
+        )}
       </div>
       <p className="o25-muted">
-        {c.lead} {c.max}
+        {c.lead} {c.max} {c.fixedNote}
       </p>
       <div className="o25-table-wrap">
         <table className="o25-table">
@@ -463,7 +482,7 @@ function CompareTable() {
             <tr>
               <th scope="col">{cr.criterion}</th>
               {items.map((i) => (
-                <th key={i.key} scope="col">
+                <th key={i.key} scope="col" className={i.fixed ? 'o25-fixed' : ''}>
                   {i.name}
                 </th>
               ))}
@@ -474,82 +493,67 @@ function CompareTable() {
               <tr key={label}>
                 <th scope="row">{label}</th>
                 {items.map((i) => (
-                  <td key={i.key}>{get(i)}</td>
+                  <td key={i.key} className={i.fixed ? 'o25-fixed' : ''}>
+                    {get(i)}
+                  </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <label className="o25-label">
-        {c.recommendation}
-        <textarea rows={3} value={recommendation} onChange={(e) => setRecommendation(e.target.value)} />
-      </label>
+      <p className="o25-muted">{baseline.note}</p>
+      {picked.length > 0 && (
+        <label className="o25-label">
+          {c.recommendation}
+          <textarea rows={3} value={recommendation} onChange={(e) => setRecommendation(e.target.value)} />
+        </label>
+      )}
     </div>
   )
 }
 
 /* ===== הצעה לעדכון ===== */
+type SendState = { kind: 'idle' | 'sending' } | { kind: 'done'; url: string } | { kind: 'error'; message: string }
+
 function SuggestForm({ s, onClose }: { s: Scenario; onClose: () => void }) {
   const f = t.suggest
-  const cr = t.criteria
-  const [who, setWho] = useState({ name: '', email: '', source: '', updateOfficial: false })
+  const [who, setWho] = useState({ team: '', source: '', updateOfficial: false, website: '' })
+  const [send, setSend] = useState<SendState>({ kind: 'idle' })
   const [copied, setCopied] = useState(false)
-  const c = s.criteria ?? emptyCriteria()
-  const base = officialLaps()
-  const delta = lapsOf(s.values) - base
-  const diff = diffValues(s.values)
 
-  const missing = [
-    !who.name.trim() && f.name,
-    !/^[^@\s]+@([a-z0-9-]+\.)*afeka\.ac\.il$/i.test(who.email.trim()) && f.email,
-    !s.name.trim() && t.scenarios.name,
-    !s.explanation.trim() && t.scenarios.explanation,
-    !who.source.trim() && f.source,
-    !Object.keys(diff).length && f.changes,
-    !c.question.trim() && cr.question,
-    !c.cost.trim() && cr.cost,
-    !c.readyDate.trim() && cr.readyDate,
-    !c.risk && cr.risk,
-    !c.resources.trim() && cr.resources,
-    c.safety === 'לא נבדק' && cr.safety,
-    !c.assumptions.trim() && cr.assumptions,
-  ].filter(Boolean) as string[]
+  const payload = {
+    name: s.name,
+    explanation: s.explanation,
+    team: who.team,
+    source: who.source,
+    updateOfficial: who.updateOfficial,
+    values: diffValues(s.values),
+    criteria: s.criteria ?? emptyCriteria(),
+  }
+  const file = { params, teams } as unknown as ParamsFile
+  const { errors, input } = validate(payload, file)
+  const preview = input ? build(input, file, new Date().toISOString().slice(0, 10), 'preview') : null
 
-  const val = (v: Values[string]) => (Array.isArray(v) ? `סה״כ ${fmt(v.reduce((a, b) => a + b, 0))}` : fmt(v))
-  const text = [
-    `## הצעה לעדכון: ${s.name}`,
-    '',
-    s.explanation,
-    '',
-    `**מקור:** ${who.source}`,
-    `**לעדכן גם את הערכים הרשמיים:** ${who.updateOfficial ? 'כן' : 'לא'}`,
-    '',
-    '### השינויים',
-    '| פרמטר | רשמי | מוצע | השפעה על ההקפות |',
-    '|---|---|---|---|',
-    ...Object.keys(diff).map((id) => {
-      const p = paramById[id]
-      const one = lapsOf(withOfficial({ [id]: diff[id] })) - base
-      return `| ${p.label} (${p.unit}) | ${val(p.value)} | ${val(diff[id])} | ${one > 0 ? '+' : ''}${one} |`
-    }),
-    `| **כל השינויים יחד** | ${base} הקפות | ${lapsOf(s.values)} הקפות | ${delta > 0 ? '+' : ''}${delta} |`,
-    '',
-    '### קריטריונים',
-    `**שאלת ההחלטה:** ${c.question}`,
-    '',
-    '| קריטריון | ערך | הערה |',
-    '|---|---|---|',
-    `| ${cr.laps} | ${delta > 0 ? '+' : ''}${delta} | ${cr.lapsNote} |`,
-    `| ${cr.cost} | ${c.cost} | |`,
-    `| ${cr.schedule} | ${c.readyDate} | ${cr.milestone} ${c.meetsMilestone} |`,
-    `| ${cr.risk} | ${c.risk} | ${c.riskNote} |`,
-    `| ${cr.resources} | ${c.resources} | |`,
-    `| ${cr.safety} | ${c.safety} | ${cr.safetyRef}: ${c.safetyRef} |`,
-    `| ${cr.assumptions} | ${c.assumptions} | |`,
-  ].join('\n')
+  const submit = async () => {
+    setSend({ kind: 'sending' })
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}api/suggest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, website: who.website }),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (r.ok && data.url) setSend({ kind: 'done', url: data.url })
+      else setSend({ kind: 'error', message: [data.error, ...(data.fields ?? [])].filter(Boolean).join(' ') || f.failed })
+    } catch {
+      setSend({ kind: 'error', message: f.failed })
+    }
+  }
 
   const copy = async () => {
+    if (!preview) return
+    const text = `## ${preview.title}\n\n${preview.body}`
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
@@ -559,53 +563,91 @@ function SuggestForm({ s, onClose }: { s: Scenario; onClose: () => void }) {
     }
   }
 
+  if (send.kind === 'done') {
+    return (
+      <div className="o25-suggest o25-suggest--done" role="status">
+        <h4>{f.sentTitle}</h4>
+        <p>{f.sentText}</p>
+        <a className="btn btn--outline" href={send.url} target="_blank" rel="noopener noreferrer">
+          {f.sentLink}
+        </a>
+        <button type="button" className="o25-link" onClick={onClose}>
+          {f.close}
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="o25-suggest">
       <h4>{f.title}</h4>
       <p className="o25-muted">{f.lead}</p>
       <div className="o25-form">
         <label className="o25-label">
-          {f.name}
-          <input type="text" autoComplete="name" value={who.name} onChange={(e) => setWho({ ...who, name: e.target.value })} />
-        </label>
-        <label className="o25-label">
-          {f.email}
-          <input
-            type="email"
-            dir="ltr"
-            autoComplete="email"
-            value={who.email}
-            onChange={(e) => setWho({ ...who, email: e.target.value })}
-          />
+          {f.team}
+          <select value={who.team} onChange={(e) => setWho({ ...who, team: e.target.value })}>
+            <option value="">—</option>
+            {teams.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="o25-label">
           {f.source}
-          <input type="url" dir="ltr" value={who.source} onChange={(e) => setWho({ ...who, source: e.target.value })} />
+          <input
+            type="url"
+            dir="ltr"
+            placeholder="https://"
+            value={who.source}
+            onChange={(e) => setWho({ ...who, source: e.target.value })}
+          />
         </label>
         <label className="o25-check">
           <input type="checkbox" checked={who.updateOfficial} onChange={(e) => setWho({ ...who, updateOfficial: e.target.checked })} />
           {f.updateOfficial}
         </label>
+        {/* מלכודת לרובוטים: מוסתר מאנשים */}
+        <input
+          className="o25-hp"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          value={who.website}
+          onChange={(e) => setWho({ ...who, website: e.target.value })}
+        />
       </div>
-      {missing.length > 0 ? (
+      <p className="o25-muted">{f.privacy}</p>
+      {errors.length > 0 ? (
         <p className="o25-warn">
-          {f.missing} {missing.join(' · ')}
+          {f.missing} {errors.join(' · ')}
         </p>
       ) : (
-        <>
-          <p className="o25-muted">{f.pending}</p>
+        preview && (
           <details>
             <summary>{f.preview}</summary>
             <pre className="o25-pre" dir="rtl">
-              {text}
+              {`${preview.title}\n\n${preview.body}`}
             </pre>
           </details>
-        </>
+        )
+      )}
+      {send.kind === 'error' && (
+        <p className="o25-warn" role="alert">
+          {send.message}
+        </p>
       )}
       <div className="o25-scn__actions">
-        <button type="button" className="btn btn--dark" disabled={missing.length > 0} onClick={copy}>
-          {copied ? f.copied : f.copy}
+        <button type="button" className="btn btn--dark" disabled={!input || send.kind === 'sending'} onClick={submit}>
+          {send.kind === 'sending' ? f.sending : f.send}
         </button>
+        {preview && (
+          <button type="button" className="btn btn--outline" onClick={copy}>
+            {copied ? f.copied : f.copy}
+          </button>
+        )}
         <button type="button" className="o25-link" onClick={onClose}>
           {f.close}
         </button>

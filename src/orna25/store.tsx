@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { emptyCriteria, officialValues, type Scenario } from './data'
-import type { Values } from './model'
+import type { Values } from './model.js'
 
 // שמירה בדפדפן: עלולה להיכשל (גלישה פרטית, חסימה), ולכן הכול בתוך try/catch
 const KEY = { calc: 'orna25-calc', scenarios: 'orna25-scenarios', compare: 'orna25-compare', rec: 'orna25-rec' }
