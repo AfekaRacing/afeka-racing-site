@@ -121,8 +121,10 @@ export default async function handler(req: Req, res: Res) {
       throw e
     }
   } catch (e) {
-    console.error('suggest failed', e instanceof Error ? e.message : e)
-    return res.status(502).json({ error: 'השליחה נכשלה. נסו שוב מאוחר יותר.' })
+    const detail = e instanceof Error ? e.message.replace(/[?].*?:/, ':') : 'unknown'
+    console.error('suggest failed', detail)
+    // הפרט הטכני (איזה שלב מול GitHub נכשל וקוד השגיאה) עוזר לאבחן. אין בו סודות.
+    return res.status(502).json({ error: 'השליחה נכשלה. נסו שוב מאוחר יותר.', detail })
   }
 }
 
