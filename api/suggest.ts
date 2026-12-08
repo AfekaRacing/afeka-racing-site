@@ -2,6 +2,7 @@
 // פונקציית שרת ב-Vercel: מקבלת הצעה לעדכון מהאתר ופותחת Pull Request בריפו.
 // הטוקן נמצא רק במשתנה הסביבה GITHUB_TOKEN ב-Vercel. בלי Merge שום דבר באתר לא משתנה.
 // הוראות הקמה: docs/orna25-suggest-setup.md
+import type { SpeedProfile } from '../src/orna25/model.js'
 import { build, slugify, validate, type ParamsFile } from '../src/orna25/suggest.js'
 
 const REPO = process.env.GITHUB_REPO || 'AfekaRacing/afeka-racing-site'
@@ -83,7 +84,8 @@ export default async function handler(req: Req, res: Res) {
     const today = new Date().toISOString().slice(0, 10)
     const id = `${slugify(input.name)}-${now.toString(36)}`
     const branch = `suggest/${id}`
-    const pr = build(input, params.data as ParamsFile, today, id)
+    const speed = await readFile('content/orna25/speed-profile.json')
+    const pr = build(input, params.data as ParamsFile, speed.data as SpeedProfile, today, id)
 
     const ref = (await gh(`/git/ref/heads/${BASE}`)) as { object: { sha: string } }
     await gh('/git/refs', { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: ref.object.sha } })

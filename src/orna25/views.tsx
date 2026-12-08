@@ -11,10 +11,13 @@ import {
   fmt,
   fmtInt,
   inputParams,
+  lapsOf,
+  model,
   officialValues,
   paramById,
   params,
   projects,
+  speedProfile,
   TBD,
   teams,
   updates,
@@ -23,20 +26,23 @@ import {
   type Project,
   type Scenario,
 } from './data'
-import { compute, type Values } from './model.js'
+import { isOn, MODULES, toggleId, type Values } from './model.js'
 import type { Process } from './process'
 import { decodeShare, encodeShare, storageWorks, useOrna25 } from './store'
 import { build, validate, type ParamsFile } from './suggest.js'
 import { CriteriaCard, Delta, Num, ParamField, ParamValue, safetyOk, sanitizeValues, StatusBadge, Tbd } from './ui'
 
-const officialLaps = () => compute(officialValues).laps
-const lapsOf = (v: Values) => compute(v).laps
+const officialLaps = () => lapsOf(officialValues)
+/** משנה ערכים ביחס לרשמי, ומדליק את המודול שלהם אם צריך */
+const withChange = (diff: Values) => model.enableFor(withOfficial(diff), Object.keys(diff))
+const editable = (v: Values) =>
+  inputParams.filter((p) => !(MODULES as readonly string[]).includes(p.module) || p.id === toggleId(p.module) || isOn(v, p.module))
 
 /** טווח ההשפעה של פרויקט: הקפות בקצה הנמוך ובקצה הגבוה של הטווח הצפוי */
 function projectImpact(p: Project) {
   if (!p.changes.length || p.changes.some((c) => c.low === null || c.high === null)) return null
   const base = officialLaps()
-  const at = (end: 'low' | 'high') => lapsOf(withOfficial(Object.fromEntries(p.changes.map((c) => [c.param, c[end] as number])))) - base
+  const at = (end: 'low' | 'high') => lapsOf(withChange(Object.fromEntries(p.changes.map((c) => [c.param, c[end] as number])))) - base
   const a = at('low')
   const b = at('high')
   return { min: Math.min(a, b), max: Math.max(a, b) }
@@ -164,7 +170,7 @@ export function Updates() {
           const prm = x.param ? paramById[x.param] : undefined
           const impact =
             prm && x.old !== null && x.new !== null
-              ? lapsOf(withOfficial({ [prm.id]: x.new })) - lapsOf(withOfficial({ [prm.id]: x.old }))
+              ? lapsOf(withChange({ [prm.id]: x.new })) - lapsOf(withChange({ [prm.id]: x.old }))
               : null
           return (
             <li key={i} className="o25-card o25-log__item">
@@ -245,7 +251,7 @@ function ScenarioCard({ s }: { s: Scenario }) {
   const [copied, setCopied] = useState(false)
   const [suggest, setSuggest] = useState(false)
   const delta = lapsOf(s.values) - officialLaps()
-  const editable = !s.approved
+  const canEdit = !s.approved
 
   const share = async () => {
     const code = encodeShare({ name: s.name, explanation: s.explanation, values: diffValues(s.values), criteria: s.criteria })
@@ -262,7 +268,7 @@ function ScenarioCard({ s }: { s: Scenario }) {
   return (
     <article className="o25-card o25-scn">
       <div className="o25-card__head">
-        {editable ? (
+        {canEdit ? (
           <input
             className="o25-scn__name"
             aria-label={sc.name}
@@ -278,7 +284,7 @@ function ScenarioCard({ s }: { s: Scenario }) {
       <p className="o25-scn__laps">
         <span className="ltr">{fmtInt(lapsOf(s.values))}</span> {t.calc.laps} · {t.calc.vsOfficial}: <Delta n={delta} />
       </p>
-      {editable ? (
+      {canEdit ? (
         <textarea
           aria-label={sc.explanation}
           placeholder={sc.explanation}
@@ -291,11 +297,11 @@ function ScenarioCard({ s }: { s: Scenario }) {
       )}
       <h4>{sc.changes}</h4>
       <Changes values={s.values} />
-      {editable && (
+      {canEdit && (
         <details className="o25-scn__edit">
           <summary>{sc.editValues}</summary>
           <div className="o25-fields">
-            {inputParams.map((p) => (
+            {editable(s.values).map((p) => (
               <ParamField
                 key={p.id}
                 p={p}
@@ -309,9 +315,9 @@ function ScenarioCard({ s }: { s: Scenario }) {
       <CriteriaCard
         criteria={s.criteria}
         laps={<Delta n={delta} />}
-        onChange={editable ? (criteria) => updateScenario(s.id, { criteria }) : undefined}
+        onChange={canEdit ? (criteria) => updateScenario(s.id, { criteria }) : undefined}
       />
-      {editable && (
+      {canEdit && (
         <div className="o25-scn__actions">
           <button type="button" className="btn btn--dark" onClick={() => setSuggest((x) => !x)} aria-expanded={suggest}>
             {sc.suggest}
@@ -340,7 +346,10 @@ export function Scenarios() {
   const shared = useMemo(() => {
     const code = search.get('s')
     const d = code ? decodeShare(code) : null
-    return d ? { ...d, values: withOfficial(sanitizeValues(d.values)) } : null
+    if (!d) return null
+    const diff = sanitizeValues(d.values)
+    // קישור מהמחשבון הקודם לא כולל מתגים, ולכן מדליקים את המודול של מה ששונה בו
+    return { ...d, values: withChange(diff) }
   }, [search])
   const storage = useMemo(storageWorks, [])
   const dropShared = () => {
@@ -533,7 +542,7 @@ function SuggestForm({ s, onClose }: { s: Scenario; onClose: () => void }) {
   }
   const file = { params, teams } as unknown as ParamsFile
   const { errors, input } = validate(payload, file)
-  const preview = input ? build(input, file, new Date().toISOString().slice(0, 10), 'preview') : null
+  const preview = input ? build(input, file, speedProfile, new Date().toISOString().slice(0, 10), 'preview') : null
 
   const submit = async () => {
     setSend({ kind: 'sending' })

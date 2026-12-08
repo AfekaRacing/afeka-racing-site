@@ -42,9 +42,9 @@
       "owner": "[להשלים]",
       "status": "בתהליך",
       "decisionStatus": "בהגדרה",
-      "description": "עקום טעינה שתלוי במצב הסוללה (charging_model.py). הערכים בקוד הם לדוגמה בלבד, ולכן הם לא נכנסים לחישוב הרשמי.",
+      "description": "עקום טעינה שתלוי במצב הסוללה. העקום שנמדד במרוץ ב-19.9.2026 כבר נמצא במחשבון. עוד לא נמדד: מתחת ל-17% ומעל 81%.",
       "changes": [
-        { "param": "charge_rate_wh_min", "low": null, "high": null }
+        { "param": "charge_curve_kw", "low": null, "high": null }
       ],
       "confidence": "[להשלים]",
       "criteria": {
@@ -93,10 +93,10 @@
       "owner": "[להשלים]",
       "status": "לאמת",
       "decisionStatus": "בהגדרה",
-      "description": "יש שלושה ערכים שונים לאנרגיה השמישה (8,100, 8,000 ו-9,000 Wh) ושני ערכים לקצב הטעינה (9 kW ו-26.7 kW). צריך לבדוק מול התקנון ומול הסוללה עצמה.",
+      "description": "במחשבון: 9,000 Wh ב-100%, טעינה עד 95% ורצפה של 12%, כמו במנוע הצוות. מספר הטעינות וזמני העצירה אומתו מול תקנון 2026. נשאר לאמת את קיבולת הסוללה במדידה.",
       "changes": [
         { "param": "battery_full_wh", "low": null, "high": null },
-        { "param": "charge_rate_wh_min", "low": null, "high": null }
+        { "param": "charge_curve_kw", "low": null, "high": null }
       ],
       "confidence": "[להשלים]",
       "criteria": {

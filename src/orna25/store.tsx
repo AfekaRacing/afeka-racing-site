@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { emptyCriteria, officialValues, type Scenario } from './data'
-import type { Values } from './model.js'
+import { diffValues, emptyCriteria, fromLegacy, officialValues, withOfficial, type Scenario } from './data'
+import type { Value, Values } from './model.js'
 
 // שמירה בדפדפן: עלולה להיכשל (גלישה פרטית, חסימה), ולכן הכול בתוך try/catch
-const KEY = { calc: 'orna25-calc', scenarios: 'orna25-scenarios', compare: 'orna25-compare', rec: 'orna25-rec' }
+const KEY = { calc: 'orna25-calc-v3', scenarios: 'orna25-scenarios-v3', compare: 'orna25-compare', rec: 'orna25-rec' }
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -12,6 +12,13 @@ function load<T>(key: string, fallback: T): T {
   } catch {
     return fallback
   }
+}
+
+/** תרחישים מהגרסה הקודמת של המחשבון עוברים המרה פעם אחת. המקור נשאר שמור. */
+function loadScenarios(): Scenario[] {
+  const saved = load<Scenario[] | null>(KEY.scenarios, null)
+  const list = saved ?? load<Scenario[]>('orna25-scenarios', []).map((s) => ({ ...s, values: fromLegacy(s.values) }))
+  return list.map((s) => ({ ...s, values: withOfficial(s.values) }))
 }
 
 function save(key: string, value: unknown) {
@@ -36,7 +43,7 @@ export function storageWorks() {
 type Store = {
   calc: Values
   setCalc: (v: Values) => void
-  setCalcValue: (id: string, value: number | number[]) => void
+  setCalcValue: (id: string, value: Value) => void
   scenarios: Scenario[]
   addScenario: (s: Partial<Scenario> & { values: Values }) => Scenario
   updateScenario: (id: string, patch: Partial<Scenario>) => void
@@ -51,17 +58,17 @@ type Store = {
 const Ctx = createContext<Store | null>(null)
 
 export function Orna25Provider({ children }: { children: ReactNode }) {
-  const [calc, setCalcState] = useState<Values>(() => ({ ...officialValues, ...load<Values>(KEY.calc, {}) }))
-  const [scenarios, setScenarios] = useState<Scenario[]>(() => load<Scenario[]>(KEY.scenarios, []))
+  const [calc, setCalcState] = useState<Values>(() => withOfficial(load<Values>(KEY.calc, {})))
+  const [scenarios, setScenarios] = useState<Scenario[]>(loadScenarios)
   const [compare, setCompare] = useState<string[]>(() => load<string[]>(KEY.compare, []))
   const [recommendation, setRecommendation] = useState(() => load<string>(KEY.rec, ''))
 
-  useEffect(() => void save(KEY.calc, calc), [calc])
+  useEffect(() => void save(KEY.calc, diffValues(calc)), [calc])
   useEffect(() => void save(KEY.scenarios, scenarios), [scenarios])
   useEffect(() => void save(KEY.compare, compare), [compare])
   useEffect(() => void save(KEY.rec, recommendation), [recommendation])
 
-  const setCalcValue = useCallback((id: string, value: number | number[]) => {
+  const setCalcValue = useCallback((id: string, value: Value) => {
     setCalcState((c) => ({ ...c, [id]: value }))
   }, [])
 

@@ -1,6 +1,66 @@
 {
   "updates": [
     {
+      "date": "2026-12-08",
+      "title": "המחשבון הוחלף במנוע האסטרטגיה של הצוות",
+      "param": null,
+      "old": null,
+      "new": null,
+      "by": "[להשלים]",
+      "source": "strategy_engine.py",
+      "link": "https://github.com/orna2afeka/THE-RACE/blob/a8484d3f5b9108bdee72e83af9f111421dfb8c92/Pit_Dashboard/strategy_engine.py"
+    },
+    {
+      "date": "2026-12-08",
+      "title": "קצב הטעינה הקבוע (150 Wh לדקה) הוחלף בעקום שנמדד במרוץ",
+      "param": null,
+      "old": null,
+      "new": null,
+      "by": "[להשלים]",
+      "source": "strategy_engine.py",
+      "link": "https://github.com/orna2afeka/THE-RACE/blob/a8484d3f5b9108bdee72e83af9f111421dfb8c92/Pit_Dashboard/strategy_engine.py"
+    },
+    {
+      "date": "2026-12-08",
+      "title": "רצפת הסוללה: 12% (1,080 Wh) במקום 450 Wh",
+      "param": null,
+      "old": null,
+      "new": null,
+      "by": "[להשלים]",
+      "source": "strategy_engine.py",
+      "link": "https://github.com/orna2afeka/THE-RACE/blob/a8484d3f5b9108bdee72e83af9f111421dfb8c92/Pit_Dashboard/strategy_engine.py"
+    },
+    {
+      "date": "2026-12-08",
+      "title": "תוקנה קיבולת הסוללה: 8,550 הוא תקרת ה-95%",
+      "param": "battery_full_wh",
+      "old": 8550,
+      "new": 9000,
+      "by": "[להשלים]",
+      "source": "strategy_engine.py",
+      "link": "https://github.com/orna2afeka/THE-RACE/blob/a8484d3f5b9108bdee72e83af9f111421dfb8c92/Pit_Dashboard/strategy_engine.py"
+    },
+    {
+      "date": "2026-12-08",
+      "title": "זמן ההקפה הרשמי לפי פרופיל Base",
+      "param": "lap_time_s",
+      "old": 293,
+      "new": 280,
+      "by": "[להשלים]",
+      "source": "constants.py",
+      "link": "https://github.com/orna2afeka/THE-RACE/blob/a8484d3f5b9108bdee72e83af9f111421dfb8c92/Pit_Dashboard/constants.py"
+    },
+    {
+      "date": "2026-12-08",
+      "title": "האנרגיה להקפה לפי פרופיל Base",
+      "param": "lap_energy_wh",
+      "old": 112,
+      "new": 105,
+      "by": "[להשלים]",
+      "source": "constants.py",
+      "link": "https://github.com/orna2afeka/THE-RACE/blob/a8484d3f5b9108bdee72e83af9f111421dfb8c92/Pit_Dashboard/constants.py"
+    },
+    {
       "date": "2026-12-02",
       "title": "הוזנו הערכים הראשונים",
       "param": null,

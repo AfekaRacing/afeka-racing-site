@@ -1,0 +1,317 @@
+/* ===== מחשבון אורנע 2.5, גרסה 3 ===== */
+.o25 {
+  --o25-team: #0b8f58;
+  --o25-final: #3a5fd0;
+  --o25-est: #6d7a73;
+}
+
+.o25-same {
+  justify-self: start;
+  margin-block: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #e6e9e7;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.o25-same.is-same {
+  background: #dcf5e7;
+  color: #0b5a3a;
+}
+
+.o25-same:hover {
+  text-decoration: underline;
+}
+
+.o25-calc__mods {
+  border-block: 1px solid var(--line);
+  padding-block: 10px;
+  margin-block: 6px;
+}
+
+.o25-calc__mods p {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.o25-calc__mods p strong {
+  font-size: 1.6rem;
+}
+
+/* מפל */
+.o25-wf {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
+}
+
+.o25-wf li {
+  display: grid;
+  grid-template-columns: 6.2em 1fr 2.6em;
+  gap: 8px;
+  align-items: center;
+}
+
+.o25-wf__track {
+  position: relative;
+  height: 16px;
+  direction: ltr;
+  background: var(--light);
+  border-radius: 4px;
+}
+
+.o25-wf__bar,
+.o25-wf__mark {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+}
+
+.o25-wf__bar {
+  border-radius: 3px;
+  min-width: 2px;
+}
+
+.o25-wf__bar.is-up {
+  background: var(--green);
+}
+
+.o25-wf__bar.is-down {
+  background: #e0685f;
+}
+
+.o25-wf__mark {
+  width: 3px;
+  margin-left: -1px;
+  background: var(--dark);
+}
+
+/* שדות ומודולים */
+.o25-fields__grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  margin-block: 12px;
+}
+
+.o25-calc__inputs > *,
+.o25-fields__grid > * {
+  min-width: 0;
+}
+
+.o25-more > summary {
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 1.1rem;
+  min-height: 32px;
+}
+
+.o25-module.is-on {
+  border-color: var(--o25-final);
+}
+
+.o25-module__switch h3 {
+  margin: 0;
+}
+
+.o25-note {
+  background: var(--light);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-block: 12px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.o25-note p {
+  margin: 0;
+}
+
+.o25-note details {
+  width: 100%;
+}
+
+.o25-hours {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.o25-hours li {
+  display: grid;
+}
+
+/* הטבלה של הפיט */
+.o25-pit {
+  white-space: nowrap;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.o25-pit th,
+.o25-pit td {
+  text-align: left;
+}
+
+.o25-pit .is-active > * {
+  background: #e9f8f0;
+}
+
+.o25-profiles {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.o25-profiles li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.o25-chip.is-on {
+  border-color: var(--green);
+  background: #dcf5e7;
+}
+
+.o25-param__code {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* גרפים */
+.o25-chart {
+  margin: 8px 0 0;
+}
+
+.o25-chart__box {
+  position: relative;
+  direction: ltr;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.o25-chart svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.o25-chart text {
+  font-size: 12px;
+  fill: var(--ink-soft);
+}
+
+.o25-chart figcaption {
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.o25-grid {
+  stroke: var(--line);
+}
+
+.o25-limit {
+  stroke: #8b9690;
+  stroke-width: 1.5;
+}
+
+.o25-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.o25-line--team {
+  stroke: var(--o25-team);
+}
+
+.o25-line--final {
+  stroke: var(--o25-final);
+}
+
+.o25-line--est {
+  stroke: var(--o25-est);
+  stroke-dasharray: 5 5;
+}
+
+.o25-dot {
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.o25-dot--team {
+  fill: var(--o25-team);
+}
+
+.o25-dot--final {
+  fill: var(--o25-final);
+}
+
+.o25-band {
+  fill: var(--light);
+}
+
+.o25-cross {
+  stroke: var(--ink-soft);
+}
+
+.o25-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.o25-key {
+  display: inline-block;
+  width: 16px;
+  border-top: 3px solid var(--o25-team);
+  vertical-align: middle;
+}
+
+.o25-key--final {
+  border-color: var(--o25-final);
+}
+
+.o25-key--est {
+  border-top: 2px dashed var(--o25-est);
+}
+
+.o25-tip {
+  position: absolute;
+  top: 18px;
+  direction: rtl;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(20, 26, 23, 0.12);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* תוצאה ישנה, בזמן שהחדשה מחושבת */
+.o25-stale {
+  opacity: 0.4;
+}

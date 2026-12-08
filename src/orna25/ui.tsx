@@ -1,7 +1,7 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { orna25Page as t } from '../data/orna25'
 import { fmt, fmtInt, paramById, signed, TBD, type Criteria, type Param } from './data'
-import type { Values } from './model.js'
+import type { Value, Values } from './model.js'
 
 const clamp = (n: number, p: Param) => Math.min(p.max, Math.max(p.min, n))
 
@@ -16,6 +16,8 @@ export function sanitizeValues(values: unknown): Values {
       if (Array.isArray(raw) && raw.length === p.value.length && raw.every((x) => typeof x === 'number' && Number.isFinite(x))) {
         out[id] = (raw as number[]).map((x) => clamp(x, p))
       }
+    } else if (raw === null && p.nullable) {
+      out[id] = null
     } else if (typeof raw === 'number' && Number.isFinite(raw)) {
       out[id] = clamp(raw, p)
     }
@@ -28,8 +30,19 @@ export function Num({ children }: { children: React.ReactNode }) {
 }
 
 /** ערך פרמטר לתצוגה, כולל [להשלים] */
-export function ParamValue({ p, value }: { p: Param; value?: number | number[] }) {
-  const v = value ?? p.value
+export function ParamValue({ p, value }: { p: Param; value?: Value }) {
+  const v = value === undefined ? p.value : value
+  if (p.kind === 'toggle') return <>{v ? t.calc.on : t.calc.off}</>
+  if (Array.isArray(v) && p.unit !== 'Wh/m²') {
+    return (
+      <bdi>
+        <Num>
+          {fmt(Math.min(...v))}–{fmt(Math.max(...v))}
+        </Num>{' '}
+        {p.unit}
+      </bdi>
+    )
+  }
   if (Array.isArray(v)) {
     const sum = v.reduce((a, b) => a + b, 0)
     return (
@@ -38,7 +51,7 @@ export function ParamValue({ p, value }: { p: Param; value?: number | number[] }
       </bdi>
     )
   }
-  if (v === null || v === undefined || Number.isNaN(v)) return <span className="o25-tbd">{TBD}</span>
+  if (v === null || Number.isNaN(v)) return value === undefined ? <span className="o25-tbd">{TBD}</span> : <>{t.calc.unused}</>
   return (
     <bdi>
       <Num>{value === undefined && p.display ? p.display : fmt(v)}</Num> {p.unit}
@@ -49,6 +62,7 @@ export function ParamValue({ p, value }: { p: Param; value?: number | number[] }
 const statusClass: Record<string, string> = {
   נמדד: 'ok',
   מחושב: 'calc',
+  'ערך תכנון': 'assume',
   הנחה: 'assume',
   בבדיקה: 'check',
   לאמת: 'verify',
@@ -63,21 +77,37 @@ export function Tbd({ text }: { text: string }) {
   return <>{text}</>
 }
 
-/** שדה + סליידר לפרמטר אחד */
-export function ParamField({
-  p,
-  value,
-  onChange,
-}: {
-  p: Param
-  value: number | number[]
-  onChange: (v: number | number[]) => void
-}) {
+const axisLabel = (p: Param, i: number) => {
+  const a = p.axis ?? { start: 1, step: 1, unit: '' }
+  const n = a.start + i * a.step
+  return `${a.mod ? String(n % a.mod).padStart(2, '0') : n}${a.unit}`
+}
+
+/** שדה + סליידר לפרמטר אחד. מתג, רשימה, או מספר שיכול להיות ריק. */
+export function ParamField({ p, value, onChange }: { p: Param; value: Value; onChange: (v: Value) => void }) {
   const id = useId()
+  // מה שמקלידים נשמר כטקסט, ונכנס לחישוב רק כשהוא מספר בטווח
+  const [draft, setDraft] = useState<string | null>(null)
   const changed = JSON.stringify(value) !== JSON.stringify(p.value)
+  const back = changed && (
+    <button type="button" className="o25-link" onClick={() => onChange(p.value)}>
+      {t.calc.official}: <ParamValue p={p} />
+    </button>
+  )
+
+  if (p.kind === 'toggle') {
+    return (
+      <div className={`o25-field${changed ? ' is-changed' : ''}`}>
+        <label className="o25-check">
+          <input type="checkbox" checked={value === 1} onChange={(e) => onChange(e.target.checked ? 1 : 0)} />
+          <span className="o25-field__label">{p.label}</span>
+        </label>
+        <p className="o25-field__note">{p.note}</p>
+      </div>
+    )
+  }
 
   if (Array.isArray(value)) {
-    const start = p.startHour ?? 0
     return (
       <div className={`o25-field${changed ? ' is-changed' : ''}`}>
         <div className="o25-field__head">
@@ -87,12 +117,12 @@ export function ParamField({
         <p className="o25-field__note">{p.note}</p>
         <details className="o25-irr">
           <summary>
-            {t.calc.irrEdit} · <ParamValue p={p} value={value} />
+            {t.calc.listEdit} · <ParamValue p={p} value={value} />
           </summary>
           <div className="o25-irr__grid">
             {value.map((x, i) => (
               <label key={i}>
-                <span className="ltr">{String((start + i) % 24).padStart(2, '0')}:00</span>
+                <span className="ltr">{axisLabel(p, i)}</span>
                 <input
                   type="number"
                   inputMode="decimal"
@@ -110,11 +140,7 @@ export function ParamField({
             ))}
           </div>
         </details>
-        {changed && (
-          <button type="button" className="o25-link" onClick={() => onChange(p.value)}>
-            {t.calc.official}: <ParamValue p={p} />
-          </button>
-        )}
+        {back}
       </div>
     )
   }
@@ -137,30 +163,38 @@ export function ParamField({
           min={p.min}
           max={p.max}
           step={p.step}
-          value={value}
+          placeholder={p.nullable ? t.calc.empty : undefined}
+          value={draft ?? value ?? ''}
           onChange={(e) => {
-            const n = Number(e.target.value)
-            if (e.target.value !== '' && Number.isFinite(n)) onChange(n)
+            const text = e.target.value
+            const n = Number(text)
+            setDraft(text)
+            if (text === '') {
+              if (p.nullable && !e.target.validity.badInput) onChange(null)
+            } else if (n >= p.min && n <= p.max && (!p.integer || Number.isInteger(n))) onChange(n)
           }}
-          onBlur={(e) => onChange(clamp(Number(e.target.value) || p.min, p))}
+          onBlur={() => {
+            if (draft !== null && draft !== '') onChange(clamp(p.integer ? Math.round(Number(draft)) : Number(draft), p))
+            setDraft(null)
+          }}
         />
         <span className="o25-field__unit">{p.unit}</span>
       </div>
-      <input
-        className="o25-range"
-        type="range"
-        aria-label={p.label}
-        min={p.min}
-        max={p.max}
-        step={p.step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      {changed && (
-        <button type="button" className="o25-link" onClick={() => onChange(p.value)}>
-          {t.calc.official}: <ParamValue p={p} />
-        </button>
+      {value === null ? (
+        <p className="o25-field__note">{p.base == null ? t.calc.unused : t.calc.usesBase}</p>
+      ) : (
+        <input
+          className="o25-range"
+          type="range"
+          aria-label={p.label}
+          min={p.min}
+          max={p.max}
+          step={p.step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
       )}
+      {back}
     </div>
   )
 }

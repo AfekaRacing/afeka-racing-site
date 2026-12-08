@@ -4,21 +4,34 @@ import projectsFile from '../../content/orna25/projects.json'
 import updatesFile from '../../content/orna25/updates.json'
 import decisionsFile from '../../content/orna25/decisions.json'
 import processMd from '../../content/orna25/decision-process.md?raw'
-import type { Values } from './model.js'
+import speedProfileFile from '../../content/orna25/speed-profile.json'
+import { createModel, isOn, MODULES, toggleId, type Value, type Values } from './model.js'
 
 export type Param = {
   id: string
   label: string
-  value: number | number[]
+  /** null = ריק, לא בשימוש */
+  value: Value
   display?: string
   unit: string
   min: number
   max: number
   step: number
   group: string
+  /** core = מנוע הצוות, physics / avail / solar = מודולים, info = נתון רקע */
+  module: string
   input: boolean
+  /** השם של הקבוע בקוד של הצוות */
+  code?: string
+  kind?: string
+  /** ערך הבסיס של מודול הפיזיקה. לא משתנה גם כשהערך הרשמי מתעדכן. */
+  base?: number | null
+  nullable?: boolean
+  integer?: boolean
   tornado?: boolean
-  startHour?: number
+  /** התוויות של ערך שהוא רשימה (שעה, אחוז טעינה) */
+  axis?: { start: number; step: number; unit: string; mod?: number }
+  measuredPct?: [number, number]
   source: string
   status: string
   owner: string
@@ -98,6 +111,11 @@ export const sanityChecks = paramsFile.sanityChecks as unknown as {
   compareTo: string
   note?: string
 }[]
+export type Profile = { id: string; label: string; lap_time_s: number; lap_energy_wh: number; source: string; status: string; note: string }
+export const profiles = paramsFile.profiles as Profile[]
+export const teamEngine = paramsFile.teamEngine as unknown as { repo: string; file: string; commit: string; note: string; constants: Values }
+export const calibration = paramsFile.calibration
+export const speedProfile = speedProfileFile
 export const tornadoPct: number = paramsFile.tornadoPct
 export const baseline = paramsFile.baseline as unknown as { label: string; note: string; values: Values }
 export const teams: string[] = paramsFile.teams
@@ -119,6 +137,27 @@ export const inputParams = params.filter((p) => p.input)
 
 export const officialValues: Values = Object.fromEntries(params.map((p) => [p.id, p.value]))
 
+export const model = createModel(params, speedProfile)
+
+// כל חישוב הוא חיפוש שלם, ולכן שומרים תוצאות שכבר חושבו
+const cache = new Map<string, number>()
+export function lapsOf(v: Values) {
+  const key = JSON.stringify(v)
+  let n = cache.get(key)
+  if (n === undefined) {
+    if (cache.size > 300) cache.clear()
+    n = model.lapsOf(v)
+    cache.set(key, n)
+  }
+  return n
+}
+
+/** האם קבועי המנוע זהים לקוד של הצוות */
+export const sameConstants = (v: Values) =>
+  Object.entries(teamEngine.constants).every(([id, x]) => JSON.stringify(v[id]) === JSON.stringify(x))
+
+export const modulesOn = (v: Values) => MODULES.filter((m) => isOn(v, m))
+
 export const pv = (id: string) => paramById[id]?.value as number
 
 export const TBD = '[להשלים]'
@@ -137,7 +176,8 @@ export const emptyCriteria = (): Criteria => ({
 })
 
 const nf = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 2 })
-export const fmt = (n: number) => (Number.isFinite(n) ? nf.format(n) : '—')
+const nfSmall = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 5 })
+export const fmt = (n: number) => (Number.isFinite(n) ? (Math.abs(n) < 1 ? nfSmall : nf).format(n) : '—')
 export const fmtInt = (n: number) => (Number.isFinite(n) ? nf.format(Math.round(n)) : '—')
 export const signed = (n: number) => (n > 0 ? `+${fmtInt(n)}` : n < 0 ? `−${fmtInt(-n)}` : '0')
 
@@ -148,13 +188,25 @@ export const fmtDuration = (s: number) => {
   return h ? `${h}:${String(m % 60).padStart(2, '0')} שע׳` : `${m} דק׳`
 }
 
-/** רק הערכים ששונים מהרשמיים */
+/** רק הערכים ששונים מהרשמיים. שינוי בתוך מודול כבוי לא משפיע, ולכן לא נספר. */
 export function diffValues(v: Values): Values {
   const out: Values = {}
   for (const p of inputParams) {
+    if ((MODULES as readonly string[]).includes(p.module) && p.id !== toggleId(p.module) && !isOn(v, p.module)) continue
     if (JSON.stringify(v[p.id]) !== JSON.stringify(p.value)) out[p.id] = v[p.id]
   }
   return out
 }
 
 export const withOfficial = (diff: Values): Values => ({ ...officialValues, ...diff })
+
+const legacy = paramsFile.legacyValues as unknown as Values
+
+/** תרחיש שנשמר במחשבון הקודם: לוקחים רק את מה ששונה בו, ורק פרמטרים שעדיין קיימים */
+export function fromLegacy(values: Values): Values {
+  const diff: Values = {}
+  for (const [id, x] of Object.entries(values)) {
+    if (id in legacy && paramById[id]?.input && JSON.stringify(x) !== JSON.stringify(legacy[id])) diff[id] = x
+  }
+  return model.enableFor(withOfficial(diff), Object.keys(diff))
+}

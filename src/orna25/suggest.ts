@@ -1,15 +1,14 @@
 // הצעה לעדכון: בדיקה ובניית ה-Pull Request. משותף לטופס באתר ולפונקציית השרת (api/suggest.ts).
 // אין כאן מספרים של הרכב: הכול מגיע מ-params.json שמועבר פנימה.
-import { compute, type Values } from './model.js'
+import { createModel, type ModelParam, type SpeedProfile, type Value, type Values } from './model.js'
 
-export type ParamDef = {
-  id: string
+export type ParamDef = ModelParam & {
   label: string
   unit: string
-  value: number | number[]
   min: number
   max: number
   input: boolean
+  nullable?: boolean
 }
 
 export type ParamsFile = {
@@ -99,6 +98,8 @@ export function validate(raw: unknown, file: ParamsFile): { errors: string[]; in
     if (Array.isArray(p.value)) {
       if (!Array.isArray(v) || v.length !== p.value.length || !v.every(inRange)) bad = true
       else if (JSON.stringify(v) !== JSON.stringify(p.value)) input.values[p.id] = v as number[]
+    } else if (v === null && p.nullable) {
+      if (p.value !== null) input.values[p.id] = null
     } else if (!inRange(v)) bad = true
     else if (v !== p.value) input.values[p.id] = v as number
   }
@@ -108,8 +109,12 @@ export function validate(raw: unknown, file: ParamsFile): { errors: string[]; in
   return errors.length ? { errors } : { errors, input }
 }
 
-const fmt = (v: number | number[]) =>
-  Array.isArray(v) ? `סה״כ ${Math.round(v.reduce((a, b) => a + b, 0)).toLocaleString('he-IL')}` : v.toLocaleString('he-IL')
+const fmt = (p: ParamDef, v: Value) => {
+  if (v === null) return 'לא בשימוש'
+  if (p.kind === 'toggle') return v ? 'דלוק' : 'כבוי'
+  const one = (x: number) => x.toLocaleString('he-IL', { maximumFractionDigits: 5 })
+  return Array.isArray(v) ? v.map(one).join(', ') : one(v)
+}
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 const cell = (s: string) => (s || '—').replace(/\|/g, '/').replace(/\r?\n/g, ' ')
 
@@ -121,17 +126,18 @@ export const slugify = (s: string) =>
     .slice(0, 40) || 'scenario'
 
 /** בונה את ה-Pull Request: כותרת, תיאור, קובץ התרחיש, ואם ביקשו: params.json ו-updates.json חדשים */
-export function build(input: SuggestInput, file: ParamsFile, today: string, id: string) {
+export function build(input: SuggestInput, file: ParamsFile, profile: SpeedProfile, today: string, id: string) {
+  const model = createModel(file.params, profile)
   const official: Values = Object.fromEntries(file.params.map((p) => [p.id, p.value]))
-  const base = compute(official).laps
-  const after = compute({ ...official, ...input.values }).laps
+  const base = model.lapsOf(official)
+  const after = model.lapsOf({ ...official, ...input.values })
   const byId = Object.fromEntries(file.params.map((p) => [p.id, p]))
   const c = input.criteria
 
   const changeRows = Object.keys(input.values).map((pid) => {
     const p = byId[pid]
-    const one = compute({ ...official, [pid]: input.values[pid] }).laps - base
-    return `| ${p.label} (${p.unit}) | ${fmt(p.value)} | ${fmt(input.values[pid])} | ${signed(one)} |`
+    const one = model.lapsOf(model.enableFor({ ...official, [pid]: input.values[pid] }, [pid])) - model.lapsOf(model.enableFor(official, [pid]))
+    return `| ${p.label}${p.unit ? ` (${p.unit})` : ''} | ${fmt(p, p.value)} | ${fmt(p, input.values[pid])} | ${signed(one)} |`
   })
 
   const body = [
@@ -178,14 +184,16 @@ export function build(input: SuggestInput, file: ParamsFile, today: string, id: 
 
   let params: ParamsFile | undefined
   let updates: unknown[] | undefined
-  if (input.updateOfficial) {
+  // המתגים של המודולים נשארים כבויים ברשמי: ברירת המחדל היא תמיד מנוע הצוות
+  const ids = Object.keys(input.values).filter((pid) => byId[pid].kind !== 'toggle')
+  if (input.updateOfficial && ids.length) {
     params = {
       ...file,
       params: file.params.map((p) =>
-        p.id in input.values ? { ...p, value: input.values[p.id], source: input.source, updated: today } : p,
+        ids.includes(p.id) ? { ...p, value: input.values[p.id], source: input.source, updated: today } : p,
       ),
     }
-    updates = Object.keys(input.values).map((pid) => ({
+    updates = ids.map((pid) => ({
       date: today,
       title: `${input.name}: ${byId[pid].label}`,
       param: pid,

@@ -1,28 +1,15 @@
 import { useEffect, useMemo } from 'react'
-import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, useParams } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader'
 import { orna25Page as t } from '../data/orna25'
-import {
-  fmt,
-  fmtDuration,
-  fmtInt,
-  groups,
-  inputParams,
-  officialValues,
-  paramById,
-  params,
-  presets,
-  pv,
-  sanityChecks,
-  tornadoPct,
-  withOfficial,
-} from '../orna25/data'
-import { compute, tornado } from '../orna25/model'
+import { Calculator } from '../orna25/Calculator'
+import { fmt, fmtInt, groups, lapsOf, model, officialValues, paramById, params, pv, sanityChecks, withOfficial } from '../orna25/data'
 import { parseProcess } from '../orna25/process'
-import { Orna25Provider, useOrna25 } from '../orna25/store'
-import { Delta, Num, ParamField, ParamValue, StatusBadge, Tornado } from '../orna25/ui'
+import { Orna25Provider } from '../orna25/store'
+import { Delta, ParamValue, StatusBadge } from '../orna25/ui'
 import { Decisions, Projects, Scenarios, Updates } from '../orna25/views'
 import '../styles/orna25.css'
+import '../styles/orna25-calc.css'
 
 const process = parseProcess()
 
@@ -82,11 +69,11 @@ export default function Orna25() {
 
 function Overview() {
   const o = t.overview
-  const r = useMemo(() => compute(officialValues), [])
+  const r = useMemo(() => model.compute(officialValues), [])
   const target = pv('target_laps')
   const gap = r.laps - target
   const checks = useMemo(
-    () => sanityChecks.map((c) => ({ ...c, model: compute(withOfficial(c.values)).laps, real: pv(c.compareTo) })),
+    () => sanityChecks.map((c) => ({ ...c, model: lapsOf(withOfficial(c.values)), real: pv(c.compareTo) })),
     [],
   )
   const row = (label: string, plan: React.ReactNode, actual: React.ReactNode) => (
@@ -200,6 +187,7 @@ function Numbers() {
                     <p className="o25-param__series ltr">{p.value.map((x) => fmt(x)).join(' · ')}</p>
                   )}
                   <p className="o25-param__note">{p.note}</p>
+                  {p.code && <p className="o25-param__code ltr">{p.code}</p>}
                   <dl className="o25-param__meta">
                     <div>
                       <dt>{n.source}</dt>
@@ -214,106 +202,12 @@ function Numbers() {
                       <dd className="ltr">{p.updated}</dd>
                     </div>
                   </dl>
-                  {!p.input && <p className="o25-muted">{n.notInput}</p>}
+                  {p.module === 'info' && p.id !== 'gravity' && <p className="o25-muted">{n.notInput}</p>}
                 </li>
               ))}
           </ul>
         </div>
       ))}
-    </div>
-  )
-}
-
-function Calculator() {
-  const c = t.calc
-  const { calc, setCalc, setCalcValue, addScenario } = useOrna25()
-  const navigate = useNavigate()
-  const r = useMemo(() => compute(calc), [calc])
-  const official = useMemo(() => compute(officialValues).laps, [])
-  const rows = useMemo(
-    () =>
-      tornado(
-        calc,
-        inputParams.filter((p) => p.tornado !== false).map((p) => ({ id: p.id, step: Array.isArray(p.value) ? 0 : p.step })),
-        tornadoPct,
-      ),
-    [calc],
-  )
-
-  const stat = (label: string, value: React.ReactNode) => (
-    <div className="o25-stat">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  )
-
-  return (
-    <div className="o25-calc">
-      <aside className="o25-calc__result" aria-live="polite">
-        <span className="o25-hero__label">{c.laps}</span>
-        <span className="o25-calc__laps ltr">{fmtInt(r.laps)}</span>
-        <span className="o25-calc__vs">
-          {c.vsOfficial} (<Num>{fmtInt(official)}</Num>): <Delta n={r.laps - official} />
-        </span>
-        <dl className="o25-stats">
-          {stat(c.km, <Num>{fmtInt(r.km)}</Num>)}
-          {stat(c.stops, <Num>{fmtInt(r.stops)}</Num>)}
-          {stat(c.pit, fmtDuration(r.pitS))}
-          {stat(c.swaps, <Num>{fmtInt(r.swaps)}</Num>)}
-          {stat(c.swapTime, fmtDuration(r.swapS))}
-          {stat(c.energy, <><Num>{fmt(r.energyNeedWh / 1000)}</Num> kWh</>)}
-          {stat(c.solar, <><Num>{fmt(r.solarWh / 1000)}</Num> kWh</>)}
-          {stat(c.charged, <><Num>{fmt(r.deficitWh / 1000)}</Num> kWh</>)}
-          {stat(c.limit, <strong>{r.limit === 'energy' ? c.limitEnergy : c.limitTime}</strong>)}
-        </dl>
-        <div className="o25-calc__actions">
-          <button type="button" className="btn btn--dark" onClick={() => setCalc({ ...officialValues })}>
-            {c.reset}
-          </button>
-          <button
-            type="button"
-            className="btn btn--outline"
-            onClick={() => {
-              addScenario({ name: t.scenarios.defaultName, values: calc })
-              navigate('/orna-2-5/scenarios')
-            }}
-          >
-            {c.save}
-          </button>
-        </div>
-      </aside>
-
-      <div className="o25-calc__inputs">
-        <h2 className="sr-only">{c.title}</h2>
-        <p className="o25-muted">{c.lead}</p>
-        <div className="o25-presets">
-          <span>{c.presets}:</span>
-          {presets.map((p) => (
-            <button key={p.id} type="button" className="o25-chip" title={p.source} onClick={() => setCalc({ ...calc, ...p.values })}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-        {groups.map((g) => {
-          const list = inputParams.filter((p) => p.group === g.id)
-          if (!list.length) return null
-          return (
-            <fieldset key={g.id} className="o25-card o25-fields">
-              <legend>{g.label}</legend>
-              {list.map((p) => (
-                <ParamField key={p.id} p={p} value={calc[p.id]} onChange={(v) => setCalcValue(p.id, v)} />
-              ))}
-            </fieldset>
-          )
-        })}
-
-        <div className="o25-card">
-          <h2>{c.tornadoTitle}</h2>
-          <p className="o25-muted">{c.tornadoLead.replace('{pct}', String(tornadoPct))}</p>
-          <Tornado rows={rows} pct={tornadoPct} />
-          <p className="o25-muted">{c.tornadoNote}</p>
-        </div>
-      </div>
     </div>
   )
 }
