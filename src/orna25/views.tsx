@@ -26,6 +26,7 @@ import {
   type Project,
   type Scenario,
 } from './data'
+import { ExcelButton } from './ExcelButton'
 import { isOn, MODULES, toggleId, type Values } from './model.js'
 import type { Process } from './process'
 import { decodeShare, encodeShare, storageWorks, useOrna25 } from './store'
@@ -317,23 +318,28 @@ function ScenarioCard({ s }: { s: Scenario }) {
         laps={<Delta n={delta} />}
         onChange={canEdit ? (criteria) => updateScenario(s.id, { criteria }) : undefined}
       />
-      {canEdit && (
-        <div className="o25-scn__actions">
+      <div className="o25-scn__actions">
+        {canEdit && (
           <button type="button" className="btn btn--dark" onClick={() => setSuggest((x) => !x)} aria-expanded={suggest}>
             {sc.suggest}
           </button>
-          <button type="button" className="btn btn--outline" onClick={share}>
-            {copied ? sc.copied : sc.share}
-          </button>
-          <button
-            type="button"
-            className="o25-link o25-link--danger"
-            onClick={() => window.confirm(sc.removeConfirm) && removeScenario(s.id)}
-          >
-            {sc.remove}
-          </button>
-        </div>
-      )}
+        )}
+        <ExcelButton values={s.values} name={s.name} disabled={!lapsOf(s.values)} />
+        {canEdit && (
+          <>
+            <button type="button" className="btn btn--outline" onClick={share}>
+              {copied ? sc.copied : sc.share}
+            </button>
+            <button
+              type="button"
+              className="o25-link o25-link--danger"
+              onClick={() => window.confirm(sc.removeConfirm) && removeScenario(s.id)}
+            >
+              {sc.remove}
+            </button>
+          </>
+        )}
+      </div>
       {suggest && <SuggestForm s={s} onClose={() => setSuggest(false)} />}
     </article>
   )

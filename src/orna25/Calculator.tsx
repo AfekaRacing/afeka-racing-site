@@ -25,6 +25,7 @@ import {
   tornadoPct,
 } from './data'
 import type { Row } from './engine.js'
+import { ExcelButton } from './ExcelButton'
 import { isOn, MODULES, toggleId, type ModuleId, type Result, type Values } from './model.js'
 import { useOrna25 } from './store'
 import { Delta, Num, ParamField, StatusBadge, Tornado } from './ui'
@@ -168,6 +169,7 @@ export function Calculator() {
           >
             {c.save}
           </button>
+          <ExcelButton values={values} disabled={!plan} />
         </div>
       </aside>
 
