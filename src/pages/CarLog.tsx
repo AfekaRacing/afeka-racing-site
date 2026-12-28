@@ -1,0 +1,287 @@
+import { useEffect, useState } from 'react'
+import { EntryDetails, NewReport, when } from '../carlog/Sheet'
+import { linkKey, loadName, saveName, useCarLog } from '../carlog/client'
+import { carState, isActive, MAX_NAME, type Entry, type Kind } from '../carlog/model'
+import { carLog as t } from '../data/carLog'
+import '../styles/carlog.css'
+
+const clock = (d: Date) => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+
+export default function CarLog() {
+  const [key, setKey] = useState(linkKey)
+  const [name, setName] = useState(loadName)
+
+  useEffect(() => {
+    const title = document.title
+    document.title = t.metaTitle
+    // העמוד לא אמור להופיע בחיפוש
+    const meta = Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex, nofollow' })
+    document.head.append(meta)
+    const onHash = () => setKey(linkKey())
+    window.addEventListener('hashchange', onHash)
+    return () => {
+      document.title = title
+      meta.remove()
+      window.removeEventListener('hashchange', onHash)
+    }
+  }, [])
+
+  return (
+    <div className="cl">
+      <div className="container">
+        <header className="cl-head">
+          <h1>{t.title}</h1>
+          <p>{t.car}</p>
+        </header>
+        {!key ? <Closed text={t.gate.noKey} /> : <Log key={key} linkKey={key} name={name} setName={setName} />}
+      </div>
+    </div>
+  )
+}
+
+function Closed({ text }: { text: string }) {
+  return (
+    <div className="cl-card">
+      <h2>{t.gate.noKeyTitle}</h2>
+      <p>{text}</p>
+    </div>
+  )
+}
+
+function NameGate({ onName }: { onName: (n: string) => void }) {
+  const [v, setV] = useState('')
+  const ok = v.trim().length >= 2
+  return (
+    <form
+      className="cl-card"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (ok) onName(v.trim())
+      }}
+    >
+      <h2>{t.gate.nameTitle}</h2>
+      <p>{t.gate.name}</p>
+      <div className="cl-field">
+        <label htmlFor="cl-name">{t.gate.nameLabel}</label>
+        <input id="cl-name" type="text" autoComplete="name" maxLength={MAX_NAME} value={v} onChange={(e) => setV(e.target.value)} />
+      </div>
+      <button type="submit" className="btn btn--green cl-submit" disabled={!ok}>
+        {t.gate.enter}
+      </button>
+    </form>
+  )
+}
+
+function Log({ linkKey, name, setName }: { linkKey: string; name: string; setName: (n: string) => void }) {
+  const api = useCarLog(linkKey)
+  const [adding, setAdding] = useState(false)
+  const [openId, setOpenId] = useState('')
+  const [toast, setToast] = useState('')
+  const [filter, setFilter] = useState<Kind | 'all'>('all')
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(''), 4000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  const pickName = (n: string) => {
+    saveName(n)
+    setName(n)
+  }
+
+  if (api.phase === 'denied') return <Closed text={t.gate.denied} />
+  if (api.phase === 'loading') {
+    return (
+      <p className="cl-card" role="status">
+        {t.loading}
+      </p>
+    )
+  }
+  if (api.phase === 'error') {
+    return (
+      <div className="cl-card" role="alert">
+        <h2>{t.loadError}</h2>
+        {api.error && <p>{api.error}</p>}
+        <button type="button" className="btn btn--green" onClick={() => void api.refresh()}>
+          {t.retry}
+        </button>
+      </div>
+    )
+  }
+  if (!name) return <NameGate onName={pickName} />
+
+  const open = api.entries.find((e) => e.id === openId)
+  const list = api.entries.filter((e) => filter === 'all' || e.kind === filter).sort((a, b) => b.at.localeCompare(a.at))
+
+  return (
+    <>
+      {api.test && <p className="cl-banner">{t.testBanner}</p>}
+      {api.live !== 'on' && api.syncedAt && (
+        <p className="cl-banner cl-banner--warn" role="status">
+          {api.live === 'offline' ? `${t.stale} ${clock(api.syncedAt)}.` : t.paused}
+        </p>
+      )}
+
+      <CarStatus entries={api.entries} onOpen={setOpenId} />
+
+      <section aria-labelledby="cl-timeline">
+        <div className="cl-bar">
+          <h2 id="cl-timeline">{t.ui.timeline}</h2>
+          {api.syncedAt && (
+            <span>
+              {t.ui.updatedAt} {clock(api.syncedAt)}
+            </span>
+          )}
+        </div>
+        <div className="cl-filters">
+          {(['all', 'fault', 'change', 'note'] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>
+              {k === 'all' ? t.ui.all : t.kinds[k].label}
+            </button>
+          ))}
+        </div>
+        {list.length === 0 && <p className="cl-card">{t.ui.none}</p>}
+        <ul className="cl-list">
+          {list.map((e) => (
+            <li key={e.id}>
+              <Row e={e} onOpen={() => setOpenId(e.id)} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <details className="cl-card cl-info">
+        <summary>
+          {t.missingTitle} ({t.missing.length})
+        </summary>
+        <p>{t.missingLead}</p>
+        <ol>
+          {t.missing.map((m) => (
+            <li key={m.title}>
+              <strong>{m.title}:</strong> {m.text}
+            </li>
+          ))}
+        </ol>
+      </details>
+      <details className="cl-card cl-info">
+        <summary>{t.howTitle}</summary>
+        <ul>
+          {t.how.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      </details>
+      <p className="cl-me">
+        {t.gate.nameTitle} <strong>{name}</strong>{' '}
+        <button type="button" className="cl-link" onClick={() => pickName('')}>
+          {t.ui.changeName}
+        </button>
+      </p>
+
+      <div className="cl-fab">
+        <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+          <span aria-hidden="true">+</span> {t.ui.report}
+        </button>
+      </div>
+      <p className="cl-toast" role="status">
+        {toast && <span>{toast}</span>}
+      </p>
+
+      {adding && (
+        <NewReport
+          api={api}
+          by={name}
+          onClose={() => setAdding(false)}
+          onSaved={(e) => {
+            setAdding(false)
+            setFilter('all')
+            setToast(`✓ ${t.kinds[e.kind].saved}`)
+          }}
+        />
+      )}
+      {open && (
+        <EntryDetails
+          key={open.id}
+          api={api}
+          by={name}
+          entry={open}
+          onClose={() => setOpenId('')}
+          onSaved={() => {
+            setOpenId('')
+            setToast('✓ נשמר')
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function CarStatus({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string) => void }) {
+  const { state, active } = carState(entries)
+  const s = t.state[state]
+  return (
+    <section className={`cl-status cl-status--${state}`} aria-label={s.label}>
+      <div className="cl-status__main" role="status">
+        <span className="cl-status__icon" aria-hidden="true">
+          {s.icon}
+        </span>
+        <div>
+          <p className="cl-status__label">{s.label}</p>
+          <p>{s.note}</p>
+        </div>
+      </div>
+      {active.length > 0 && (
+        <>
+          <h2>
+            {t.activeTitle} ({active.length})
+          </h2>
+          <ul>
+            {active.map((e) => (
+              <li key={e.id}>
+                <button type="button" className={`cl-active cl-active--${e.data.severity}`} onClick={() => onOpen(e.id)}>
+                  <span className={`cl-tag cl-tag--${e.data.severity}`}>{t.severity[e.data.severity].label}</span>
+                  <strong dir="auto">{e.data.title}</strong>
+                  {e.data.severity === 'S2' && <span dir="auto">{e.data.limit || t.limitMissing}</span>}
+                  <small>
+                    {t.status[e.data.status]} · <bdi>{e.createdBy}</bdi> · {when(e.createdAt)}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Row({ e, onOpen }: { e: Entry; onOpen: () => void }) {
+  const { kind, data } = e
+  const tag = data.cancelled
+    ? { text: t.ui.cancelled, cls: 'off' }
+    : kind !== 'fault'
+      ? null
+      : isActive(kind, data)
+        ? { text: `${t.severity[data.severity].label} · ${t.status[data.status]}`, cls: data.severity }
+        : { text: t.status.closed, cls: 'done' }
+  return (
+    <button type="button" className={`cl-row${data.cancelled ? ' cl-row--off' : ''}`} onClick={onOpen}>
+      <span className="cl-row__icon" aria-hidden="true">
+        {t.kinds[kind].icon}
+      </span>
+      <span className="cl-row__body">
+        <strong dir="auto">{data.title}</strong>
+        <small>
+          <bdi>{e.createdBy}</bdi> · {when(e.createdAt)}
+        </small>
+        {e.version > 1 && (
+          <small>
+            {t.ui.updated}: <bdi>{e.by}</bdi> · {when(e.at)}
+          </small>
+        )}
+      </span>
+      {tag && <span className={`cl-tag cl-tag--${tag.cls}`}>{tag.text}</span>}
+    </button>
+  )
+}

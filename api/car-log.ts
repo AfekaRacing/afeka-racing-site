@@ -1,0 +1,42 @@
+/// <reference types="node" />
+// פונקציית השרת של ספר הרכב. הסודות נמצאים רק במשתני הסביבה ב-Vercel:
+// DATABASE_URL (מגיע מ-Neon) ו-CAR_LOG_KEY (המפתח שבקישור). הוראות: docs/car-log-setup.md
+import { neon } from '@neondatabase/serverless'
+import { createCarLog } from './_carlog.js'
+
+type Req = {
+  method?: string
+  headers: Record<string, string | string[] | undefined>
+  query?: Record<string, string | string[] | undefined>
+  body?: unknown
+}
+type Res = {
+  status: (code: number) => Res
+  json: (data: unknown) => void
+  setHeader: (k: string, v: string) => void
+}
+
+let handle: ReturnType<typeof createCarLog> | null = null
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
+
+export default async function handler(req: Req, res: Res) {
+  res.setHeader('Cache-Control', 'no-store')
+  const { DATABASE_URL, CAR_LOG_KEY, VERCEL_ENV } = process.env
+  if (!DATABASE_URL || !CAR_LOG_KEY) return res.status(503).json({ error: 'ספר הרכב עוד לא הוגדר' })
+  try {
+    if (!handle) {
+      const sql = neon(DATABASE_URL)
+      handle = createCarLog((text, params) => sql.query(text, params), { key: CAR_LOG_KEY.trim(), test: VERCEL_ENV !== 'production' })
+    }
+    const r = await handle({
+      method: req.method ?? 'GET',
+      key: one(req.headers['x-car-log-key']) ?? '',
+      params: { since: one(req.query?.since), entry: one(req.query?.entry) },
+      body: typeof req.body === 'string' ? JSON.parse(req.body) : req.body,
+    })
+    return res.status(r.status).json(r.body)
+  } catch (e) {
+    console.error('car-log failed', e instanceof Error ? e.message : 'unknown')
+    return res.status(502).json({ error: 'השרת לא הצליח לבצע את הפעולה' })
+  }
+}
