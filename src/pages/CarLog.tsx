@@ -193,6 +193,10 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
           api={api}
           by={name}
           onClose={() => setAdding(false)}
+          onChangeName={() => {
+            setAdding(false)
+            pickName('')
+          }}
           onSaved={(e) => {
             setAdding(false)
             setFilter('all')
@@ -244,7 +248,7 @@ function CarStatus({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string)
                   <strong dir="auto">{e.data.title}</strong>
                   {e.data.severity === 'S2' && <span dir="auto">{e.data.limit || t.limitMissing}</span>}
                   <small>
-                    {t.status[e.data.status]} · <bdi>{e.createdBy}</bdi> · {when(e.createdAt)}
+                    {t.status[e.data.status]} · {t.ui.reportedBy} <b><bdi>{e.createdBy}</bdi></b> · {when(e.createdAt)}
                   </small>
                 </button>
               </li>
@@ -273,11 +277,15 @@ function Row({ e, onOpen }: { e: Entry; onOpen: () => void }) {
       <span className="cl-row__body">
         <strong dir="auto">{data.title}</strong>
         <small>
-          <bdi>{e.createdBy}</bdi> · {when(e.createdAt)}
+          {t.ui.reportedBy}{' '}
+          <b>
+            <bdi>{e.createdBy}</bdi>
+          </b>{' '}
+          · {when(e.createdAt)}
         </small>
         {e.version > 1 && (
           <small>
-            {t.ui.updated}: <bdi>{e.by}</bdi> · {when(e.at)}
+            {t.ui.updatedBy} <bdi>{e.by}</bdi> · {when(e.at)}
           </small>
         )}
       </span>

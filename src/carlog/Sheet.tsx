@@ -120,10 +120,11 @@ type EditorProps = {
   more?: FieldDef[]
   submit?: string
   onDraft?: (d: Data) => void
+  onChangeName?: () => void
   onDone: (e: Entry | null) => void
 }
 
-function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit = t.ui.save, onDraft, onDone }: EditorProps) {
+function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit = t.ui.save, onDraft, onChangeName, onDone }: EditorProps) {
   const [base, setBase] = useState(base0)
   const [data, setData] = useState(start)
   const [errors, setErrors] = useState<FieldError[]>([])
@@ -241,6 +242,17 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
         ))}
         {message && <p className="cl-error cl-error--box">{message}</p>}
       </div>
+      <p className="cl-signed">
+        {t.ui.signedAs}{' '}
+        <strong>
+          <bdi>{by}</bdi>
+        </strong>
+        {onChangeName && (
+          <button type="button" className="cl-link" onClick={onChangeName}>
+            {t.ui.changeName}
+          </button>
+        )}
+      </p>
       <button type="submit" className="btn btn--green cl-submit" disabled={saving}>
         {saving ? t.ui.saving : submit}
       </button>
@@ -249,7 +261,9 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
 }
 
 /** דיווח חדש: בוחרים סוג, כותבים משפט, שומרים */
-export function NewReport({ api, by, onClose, onSaved }: { api: CarLogApi; by: string; onClose: () => void; onSaved: (e: Entry) => void }) {
+type NewReportProps = { api: CarLogApi; by: string; onClose: () => void; onChangeName: () => void; onSaved: (e: Entry) => void }
+
+export function NewReport({ api, by, onClose, onChangeName, onSaved }: NewReportProps) {
   const [draft, setDraft] = useState(loadDraft)
   const [resumed, setResumed] = useState(!!draft)
   const pick = (kind: Kind) => setDraft({ id: crypto.randomUUID(), kind, data: {} })
@@ -289,6 +303,7 @@ export function NewReport({ api, by, onClose, onSaved }: { api: CarLogApi; by: s
         start={draft.data}
         main={main}
         more={more}
+        onChangeName={onChangeName}
         onDraft={(data) => saveDraft(Object.values(data).some((v) => v.trim()) ? { ...draft, data } : null)}
         onDone={(e) => {
           saveDraft(null)
