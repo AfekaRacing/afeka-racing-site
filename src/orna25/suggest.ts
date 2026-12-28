@@ -8,6 +8,7 @@ export type ParamDef = ModelParam & {
   min: number
   max: number
   input: boolean
+  locked?: boolean
   nullable?: boolean
 }
 
@@ -91,6 +92,7 @@ export function validate(raw: unknown, file: ParamsFile): { errors: string[]; in
   // רק פרמטרים מוכרים, בתוך min/max, ושונים מהרשמי
   const rawValues = (b.values && typeof b.values === 'object' ? b.values : {}) as Record<string, unknown>
   let bad = false
+  let locked = false
   for (const p of file.params) {
     if (!p.input || !(p.id in rawValues)) continue
     const v = rawValues[p.id]
@@ -104,6 +106,9 @@ export function validate(raw: unknown, file: ParamsFile): { errors: string[]; in
     else if (v !== p.value) input.values[p.id] = v as number
   }
   if (bad) errors.push('ערכים מחוץ לטווח')
+  // ערך נעול משנים רק בקובץ עצמו
+  for (const p of file.params) if (p.locked && p.id in input.values) locked = true
+  if (locked) errors.push('ערכים שנעולים לעריכה')
   if (!Object.keys(input.values).length) errors.push('השינויים (לא שונה אף ערך מהרשמי)')
 
   return errors.length ? { errors } : { errors, input }

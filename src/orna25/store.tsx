@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { diffValues, emptyCriteria, fromLegacy, officialValues, withOfficial, type Scenario } from './data'
+import { diffValues, emptyCriteria, fromLegacy, officialValues, setValue, withLocked, withOfficial, type Scenario } from './data'
 import type { Value, Values } from './model.js'
 
 // שמירה בדפדפן: עלולה להיכשל (גלישה פרטית, חסימה), ולכן הכול בתוך try/catch
@@ -18,7 +18,7 @@ function load<T>(key: string, fallback: T): T {
 function loadScenarios(): Scenario[] {
   const saved = load<Scenario[] | null>(KEY.scenarios, null)
   const list = saved ?? load<Scenario[]>('orna25-scenarios', []).map((s) => ({ ...s, values: fromLegacy(s.values) }))
-  return list.map((s) => ({ ...s, values: withOfficial(s.values) }))
+  return list.map((s) => ({ ...s, values: withLocked(withOfficial(s.values)) }))
 }
 
 function save(key: string, value: unknown) {
@@ -58,7 +58,7 @@ type Store = {
 const Ctx = createContext<Store | null>(null)
 
 export function Orna25Provider({ children }: { children: ReactNode }) {
-  const [calc, setCalcState] = useState<Values>(() => withOfficial(load<Values>(KEY.calc, {})))
+  const [calc, setCalcState] = useState<Values>(() => withLocked(withOfficial(load<Values>(KEY.calc, {}))))
   const [scenarios, setScenarios] = useState<Scenario[]>(loadScenarios)
   const [compare, setCompare] = useState<string[]>(() => load<string[]>(KEY.compare, []))
   const [recommendation, setRecommendation] = useState(() => load<string>(KEY.rec, ''))
@@ -69,7 +69,7 @@ export function Orna25Provider({ children }: { children: ReactNode }) {
   useEffect(() => void save(KEY.rec, recommendation), [recommendation])
 
   const setCalcValue = useCallback((id: string, value: Value) => {
-    setCalcState((c) => ({ ...c, [id]: value }))
+    setCalcState((c) => setValue(c, id, value))
   }, [])
 
   const addScenario = useCallback((s: Partial<Scenario> & { values: Values }) => {

@@ -183,7 +183,7 @@ function Numbers() {
                   <p className="o25-param__value">
                     <ParamValue p={p} />
                   </p>
-                  {Array.isArray(p.value) && (
+                  {Array.isArray(p.value) && !p.hideSeries && (
                     <p className="o25-param__series ltr">{p.value.map((x) => fmt(x)).join(' · ')}</p>
                   )}
                   <p className="o25-param__note">{p.note}</p>

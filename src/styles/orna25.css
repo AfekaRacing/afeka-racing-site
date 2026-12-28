@@ -667,6 +667,15 @@
   line-height: 1.5;
 }
 
+.o25-field--locked {
+  background: var(--light);
+}
+
+.o25-field__fixed {
+  margin: 0;
+  font-weight: 700;
+}
+
 .o25-field__row {
   display: flex;
   align-items: center;

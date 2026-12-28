@@ -17,6 +17,7 @@ import {
   paramById,
   params,
   projects,
+  setValue,
   speedProfile,
   TBD,
   teams,
@@ -37,7 +38,7 @@ const officialLaps = () => lapsOf(officialValues)
 /** משנה ערכים ביחס לרשמי, ומדליק את המודול שלהם אם צריך */
 const withChange = (diff: Values) => model.enableFor(withOfficial(diff), Object.keys(diff))
 const editable = (v: Values) =>
-  inputParams.filter((p) => !(MODULES as readonly string[]).includes(p.module) || p.id === toggleId(p.module) || isOn(v, p.module))
+  inputParams.filter((p) => !p.locked).filter((p) => !(MODULES as readonly string[]).includes(p.module) || p.id === toggleId(p.module) || isOn(v, p.module))
 
 /** טווח ההשפעה של פרויקט: הקפות בקצה הנמוך ובקצה הגבוה של הטווח הצפוי */
 function projectImpact(p: Project) {
@@ -307,7 +308,7 @@ function ScenarioCard({ s }: { s: Scenario }) {
                 key={p.id}
                 p={p}
                 value={s.values[p.id]}
-                onChange={(v) => updateScenario(s.id, { values: { ...s.values, [p.id]: v } })}
+                onChange={(v) => updateScenario(s.id, { values: setValue(s.values, p.id, v) })}
               />
             ))}
           </div>

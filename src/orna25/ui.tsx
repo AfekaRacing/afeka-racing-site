@@ -11,7 +11,7 @@ export function sanitizeValues(values: unknown): Values {
   if (!values || typeof values !== 'object') return out
   for (const [id, raw] of Object.entries(values as Record<string, unknown>)) {
     const p = paramById[id]
-    if (!p || !p.input) continue
+    if (!p || !p.input || p.locked) continue
     if (Array.isArray(p.value)) {
       if (Array.isArray(raw) && raw.length === p.value.length && raw.every((x) => typeof x === 'number' && Number.isFinite(x))) {
         out[id] = (raw as number[]).map((x) => clamp(x, p))
@@ -195,6 +195,22 @@ export function ParamField({ p, value, onChange }: { p: Param; value: Value; onC
         />
       )}
       {back}
+    </div>
+  )
+}
+
+/** שדה קבוע: רואים את הערך, בלי אפשרות לשנות */
+export function LockedField({ p }: { p: Param }) {
+  return (
+    <div className="o25-field o25-field--locked">
+      <div className="o25-field__head">
+        <span className="o25-field__label">{p.label}</span>
+        <span className="o25-badge">{t.calc.locked}</span>
+      </div>
+      <p className="o25-field__note">{p.note}</p>
+      <p className="o25-field__fixed">
+        <ParamValue p={p} />
+      </p>
     </div>
   )
 }

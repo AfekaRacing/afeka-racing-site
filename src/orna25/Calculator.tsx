@@ -15,6 +15,7 @@ import {
   model,
   modulesOn,
   officialValues,
+  paceLaw,
   paramById,
   presets,
   profiles,
@@ -28,7 +29,7 @@ import type { Row } from './engine.js'
 import { ExcelButton } from './ExcelButton'
 import { isOn, MODULES, toggleId, type ModuleId, type Result, type Values } from './model.js'
 import { useOrna25 } from './store'
-import { Delta, Num, ParamField, StatusBadge, Tornado } from './ui'
+import { Delta, LockedField, Num, ParamField, StatusBadge, Tornado } from './ui'
 
 type Calc = { values: Values; result: Result; rows: Row[]; tornado: TornadoRow[] | null; stale: boolean }
 
@@ -234,9 +235,13 @@ export function Calculator() {
           if (!list.length) return null
           const grid = (
             <div className="o25-fields__grid">
-              {list.map((p) => (
-                <ParamField key={p.id} p={p} value={values[p.id]} onChange={(v) => setCalcValue(p.id, v)} />
-              ))}
+              {list.map((p) =>
+                p.locked ? (
+                  <LockedField key={p.id} p={p} />
+                ) : (
+                  <ParamField key={p.id} p={p} value={values[p.id]} onChange={(v) => setCalcValue(p.id, v)} />
+                ),
+              )}
             </div>
           )
           return g.id === 'start' ? (
@@ -248,6 +253,7 @@ export function Calculator() {
             <section key={g.id} className="o25-card">
               <h2>{g.label}</h2>
               {grid}
+              {g.id === 'pace' && <p className="o25-muted">{paceLaw.note}</p>}
               {g.id === 'battery' && (
                 <>
                   <h3>{c.curve.title}</h3>

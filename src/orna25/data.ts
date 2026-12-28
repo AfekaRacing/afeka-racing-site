@@ -5,7 +5,7 @@ import updatesFile from '../../content/orna25/updates.json'
 import decisionsFile from '../../content/orna25/decisions.json'
 import processMd from '../../content/orna25/decision-process.md?raw'
 import speedProfileFile from '../../content/orna25/speed-profile.json'
-import { createModel, isOn, MODULES, toggleId, type Value, type Values } from './model.js'
+import { createModel, energyAtPace, isOn, MODULES, toggleId, type Value, type Values } from './model.js'
 
 export type Param = {
   id: string
@@ -21,6 +21,10 @@ export type Param = {
   /** core = מנוע הצוות, physics / avail / solar = מודולים, info = נתון רקע */
   module: string
   input: boolean
+  /** קבוע: מוצג במחשבון, אבל לא ניתן לעריכה */
+  locked?: boolean
+  /** לא להציג את כל הרשימה בעמוד המספרים */
+  hideSeries?: boolean
   /** השם של הקבוע בקוד של הצוות */
   code?: string
   kind?: string
@@ -113,6 +117,7 @@ export const sanityChecks = paramsFile.sanityChecks as unknown as {
 }[]
 export type Profile = { id: string; label: string; lap_time_s: number; lap_energy_wh: number; source: string; status: string; note: string }
 export const profiles = paramsFile.profiles as Profile[]
+export const paceLaw = paramsFile.paceLaw
 export const teamEngine = paramsFile.teamEngine as unknown as { repo: string; file: string; commit: string; note: string; constants: Values }
 export const calibration = paramsFile.calibration
 export const speedProfile = speedProfileFile
@@ -137,7 +142,7 @@ export const inputParams = params.filter((p) => p.input)
 
 export const officialValues: Values = Object.fromEntries(params.map((p) => [p.id, p.value]))
 
-export const model = createModel(params, speedProfile)
+export const model = createModel(params, speedProfile, paceLaw)
 
 // כל חישוב הוא חיפוש שלם, ולכן שומרים תוצאות שכבר חושבו
 const cache = new Map<string, number>()
@@ -199,6 +204,22 @@ export function diffValues(v: Values): Values {
 }
 
 export const withOfficial = (diff: Values): Values => ({ ...officialValues, ...diff })
+
+/** שדות נעולים חוזרים לערך הרשמי, גם אם נשמר בדפדפן ערך אחר לפני הנעילה */
+export const withLocked = (v: Values): Values => ({
+  ...v,
+  ...Object.fromEntries(params.filter((p) => p.locked).map((p) => [p.id, p.value])),
+})
+
+/** שינוי של שדה אחד. זמן הקפה אחר משנה גם את האנרגיה להקפה. */
+export function setValue(v: Values, id: string, value: Value): Values {
+  const next = { ...v, [id]: value }
+  if (id === 'lap_time_s') {
+    const { min, max } = paramById.lap_energy_wh
+    next.lap_energy_wh = Math.min(max, Math.max(min, energyAtPace(paceLaw, v, value as number)))
+  }
+  return next
+}
 
 const legacy = paramsFile.legacyValues as unknown as Values
 

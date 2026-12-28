@@ -78,6 +78,7 @@ export const orna25Page = {
     on: 'דלוק',
     off: 'כבוי',
     unused: 'לא בשימוש',
+    locked: 'קבוע',
     usesBase: 'ריק: משתמש בערך הבסיס',
     empty: 'ריק',
     listEdit: 'עריכת הערכים',

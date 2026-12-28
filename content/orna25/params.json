@@ -95,13 +95,31 @@
   },
   "profiles": [
     {
+      "id": "fast",
+      "label": "מהיר (Fast)",
+      "lap_time_s": 270,
+      "lap_energy_wh": 107.6,
+      "source": "constants.py ב-Teams: PROFILE_MATRIX",
+      "status": "ערך תכנון",
+      "note": "האנרגיה חושבה מהבסיס לפי מודל האנרגיה של הצוות, ולא נמדדה."
+    },
+    {
       "id": "base",
-      "label": "Base",
+      "label": "בסיס (Base)",
       "lap_time_s": 280,
       "lap_energy_wh": 105,
-      "source": "constants.py ב-GitHub",
-      "status": "לאמת",
-      "note": "לאמת מול constants.py שב-Teams."
+      "source": "constants.py ב-Teams: PROFILE_MATRIX",
+      "status": "ערך תכנון",
+      "note": "הקצב שלפיו הצוות מתכנן."
+    },
+    {
+      "id": "slow",
+      "label": "איטי (Slow)",
+      "lap_time_s": 290,
+      "lap_energy_wh": 102.6,
+      "source": "constants.py ב-Teams: PROFILE_MATRIX",
+      "status": "ערך תכנון",
+      "note": "האנרגיה חושבה מהבסיס לפי מודל האנרגיה של הצוות, ולא נמדדה."
     },
     {
       "id": "lap93",
@@ -120,17 +138,16 @@
       "source": "דוח הטלמטריה 2026: 28 Wh/km × 4 ק\"מ",
       "status": "מחושב",
       "note": "הקצב שממנו מכיילים את ההשבתה."
-    },
-    {
-      "id": "plan-2026",
-      "label": "תכנון 2026",
-      "lap_time_s": 210,
-      "lap_energy_wh": 80,
-      "source": "גיליון total lap versions comparison",
-      "status": "ערך תכנון",
-      "note": "הקצב שתוכנן לפני המרוץ."
     }
   ],
+  "paceLaw": {
+    "lap_time_s": 280,
+    "lap_energy_wh": 105,
+    "aero_share": 0.3333333333333333,
+    "source": "energy_model.py: ladder_from_anchor",
+    "status": "לאמת",
+    "note": "כשמשנים את זמן ההקפה, האנרגיה להקפה משתנה איתו לפי מודל האנרגיה של הצוות: נסיעה מהירה יותר עולה יותר אנרגיה. המודל מניח ששליש מהאנרגיה בקצב הבסיס הוא גרר. זו הנחה שעוד לא נמדדה."
+  },
   "calibration": {
     "lap_time_s": 293,
     "lap_energy_wh": 112,
@@ -168,6 +185,7 @@
       "group": "track",
       "module": "core",
       "input": true,
+      "locked": true,
       "tornado": false,
       "source": "track.py: 4,000 מ'",
       "status": "נמדד",
@@ -178,15 +196,15 @@
     {
       "id": "target_laps",
       "label": "היעד לבלגיה 2028",
-      "value": 320,
+      "value": 300,
       "unit": "הקפות",
       "min": 0,
       "max": 500,
       "step": 1,
-      "source": "יעד המועדון",
+      "source": "החלטת הצוות, דצמבר 2026",
       "status": "ערך תכנון",
       "owner": "[להשלים]",
-      "updated": "2026-12-02",
+      "updated": "2026-12-28",
       "note": "מספר ההקפות שאנחנו רוצים להגיע אליו עם אורנע 2.5.",
       "group": "track",
       "module": "info",
@@ -203,11 +221,11 @@
       "group": "pace",
       "module": "core",
       "input": true,
-      "source": "constants.py ב-GitHub: פרופיל Base",
-      "status": "לאמת",
+      "source": "constants.py ב-Teams: PROFILE_MATRIX, פרופיל Base",
+      "status": "ערך תכנון",
       "owner": "[להשלים]",
-      "updated": "2026-12-08",
-      "note": "כמה זמן לוקחת הקפה אחת בקצב מרוץ. לאמת מול constants.py שב-Teams: הקובץ שם בגודל אחר."
+      "updated": "2026-12-28",
+      "note": "כמה זמן לוקחת הקפה אחת בקצב מרוץ. כשמשנים אותו, גם האנרגיה להקפה מתעדכנת."
     },
     {
       "id": "lap_energy_wh",
@@ -220,11 +238,11 @@
       "group": "pace",
       "module": "core",
       "input": true,
-      "source": "constants.py ב-GitHub: פרופיל Base",
-      "status": "לאמת",
+      "source": "constants.py ב-Teams: PROFILE_MATRIX, פרופיל Base",
+      "status": "ערך תכנון",
       "owner": "[להשלים]",
-      "updated": "2026-12-08",
-      "note": "כמה אנרגיה הרכב צורך בהקפה אחת. לאמת מול constants.py שב-Teams: הקובץ שם בגודל אחר."
+      "updated": "2026-12-28",
+      "note": "כמה אנרגיה הרכב צורך בהקפה אחת. מתעדכנת לפי זמן ההקפה, ואפשר לשנות אותה גם לבד."
     },
     {
       "id": "battery_full_wh",
@@ -237,6 +255,7 @@
       "group": "battery",
       "module": "core",
       "input": true,
+      "locked": true,
       "code": "BATTERY_FULL_WH",
       "source": "מנוע הצוות, strategy_engine.py",
       "status": "ערך תכנון",
@@ -273,6 +292,7 @@
       "group": "battery",
       "module": "core",
       "input": true,
+      "locked": true,
       "code": "MIN_SOC_PCT",
       "source": "מנוע הצוות, strategy_engine.py: כלל של הצוות",
       "status": "ערך תכנון",
@@ -312,6 +332,7 @@
       "group": "battery",
       "module": "core",
       "input": true,
+      "locked": true,
       "code": "CHARGING_CURVE",
       "axis": {
         "start": 5,
@@ -408,6 +429,7 @@
       "group": "battery",
       "module": "core",
       "input": true,
+      "locked": true,
       "code": "MAX_STOPS",
       "integer": true,
       "source": "תקנון iESC 2026, סעיפים 3.15.1 ו-3.34.3; מנוע הצוות, strategy_engine.py",
@@ -446,6 +468,7 @@
       "group": "drivers",
       "module": "core",
       "input": true,
+      "locked": true,
       "code": "DRIVER_STINT_LIMIT_MIN",
       "source": "תקנון iESC 2026, סעיף 3.17.8; מנוע הצוות, strategy_engine.py",
       "status": "ערך תכנון",
@@ -1032,7 +1055,8 @@
       "status": "מחושב",
       "owner": "[להשלים]",
       "updated": "2026-12-02",
-      "note": "כמה אור שמש מגיע לכל מ\"ר בכל שעה במרוץ, החל מ-13:00. בלילה אין קרינה, ולכן הסוללה עובדת לבד."
+      "note": "כמה אור שמש מגיע לכל מ\"ר בכל שעה במרוץ, החל מ-13:00. בלילה אין קרינה, ולכן הסוללה עובדת לבד.",
+      "hideSeries": true
     },
     {
       "id": "plan_lap_s",
@@ -1270,41 +1294,7 @@
       "status": "לאמת",
       "owner": "[להשלים]",
       "updated": "2026-12-02",
-      "note": "המומנט עד 3,000 סל\"ד. לאמת לאיזה מנוע העקום הזה שייך.",
-      "group": "drive",
-      "module": "info",
-      "input": false
-    },
-    {
-      "id": "motor_base_rpm",
-      "label": "סל\"ד שבו המומנט מתחיל לרדת",
-      "value": 3000,
-      "unit": "סל\"ד",
-      "min": 0,
-      "max": 10000,
-      "step": 100,
-      "source": "מודל Ignite, motor_specs.m",
-      "status": "לאמת",
-      "owner": "[להשלים]",
-      "updated": "2026-12-02",
-      "note": "מכאן והלאה המנוע עובד בהספק קבוע והמומנט יורד.",
-      "group": "drive",
-      "module": "info",
-      "input": false
-    },
-    {
-      "id": "motor_torque_8000_nm",
-      "label": "מומנט ב-8,000 סל\"ד",
-      "value": 23.87,
-      "unit": "Nm",
-      "min": 0,
-      "max": 200,
-      "step": 0.01,
-      "source": "מודל Ignite, motor_specs.m",
-      "status": "לאמת",
-      "owner": "[להשלים]",
-      "updated": "2026-12-02",
-      "note": "המומנט בסוף העקום.",
+      "note": "לאמת לאיזה מנוע המספר הזה שייך.",
       "group": "drive",
       "module": "info",
       "input": false
@@ -1358,7 +1348,7 @@
         "lap_energy_wh": 80
       },
       "compareTo": "plan_laps",
-      "note": "הגיליון הניח 12.5 הקפות לשעה, קצב שכבר כולל את העצירות. המנוע מחשב את העצירות בנפרד, לפי עקום הטעינה שנמדד."
+      "note": "הגיליון הניח 12.5 הקפות לשעה, קצב שכבר כולל את העצירות. המנוע מחשב את העצירות בנפרד, לפי עקום הטעינה שנמדד. ה-80 Wh להקפה היה ערך זמני שלא נמדד, ולכן שתי התוצאות אופטימיות."
     }
   ],
   "tornadoPct": 5,

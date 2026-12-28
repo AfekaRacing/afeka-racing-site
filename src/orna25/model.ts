@@ -57,7 +57,18 @@ const PHYS = [
   'p_aux_w', 'f_drag_const_n', 'v_pack_v', 'r_pack_ohm', 'wheel_inertia_kgm2',
 ] as const
 
-export function createModel(params: ModelParam[], profile: SpeedProfile) {
+/** מודל האנרגיה של הצוות (energy_model.py: ladder_from_anchor): חלק קבוע לכל מטר, וגרר שגדל ב-1/t² */
+export type PaceLaw = { lap_time_s: number; lap_energy_wh: number; aero_share: number }
+
+/** האנרגיה להקפה כשעוברים מהקצב שב-v לזמן הקפה אחר. אם האנרגיה שונתה ידנית, היחס שלה למודל נשמר. */
+export function energyAtPace(law: PaceLaw, v: Values, lap_time_s: number) {
+  const at = (t: number) => law.lap_energy_wh * (1 - law.aero_share + law.aero_share * (law.lap_time_s / t) ** 2)
+  // היחס מעוגל, כדי שהזזה חוזרת של הסליידר לא תצבור שגיאות עיגול
+  const ratio = Math.round(((v.lap_energy_wh as number) / at(v.lap_time_s as number)) * 500) / 500
+  return Math.round(ratio * at(lap_time_s) * 10) / 10
+}
+
+export function createModel(params: ModelParam[], profile: SpeedProfile, law?: PaceLaw) {
   const byId = Object.fromEntries(params.map((p) => [p.id, p]))
   const baseValues: Values = Object.fromEntries(PHYS.map((id) => [id, byId[id]?.base ?? null]))
 
@@ -203,7 +214,10 @@ export function createModel(params: ModelParam[], profile: SpeedProfile) {
     const at = (it: (typeof items)[number], k: number) => {
       const fit = (y: number) => Math.min(it.max, Math.max(it.min, it.integer ? Math.round(y * k) : y * k))
       const x = v[it.id]
-      return lapsOf({ ...v, [it.id]: Array.isArray(x) ? x.map(fit) : fit(x as number) }) - now
+      const next = { ...v, [it.id]: Array.isArray(x) ? x.map(fit) : fit(x as number) }
+      // קצב אחר עולה אנרגיה אחרת
+      if (law && it.id === 'lap_time_s') next.lap_energy_wh = energyAtPace(law, v, next.lap_time_s as number)
+      return lapsOf(next) - now
     }
     return items
       .filter((it) => v[it.id] !== null && v[it.id] !== 0)

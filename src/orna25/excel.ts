@@ -127,7 +127,7 @@ function addInputs(wb: ExcelJS.Workbook, v: Values) {
     const now = v[p.id] as number | null
     const same = now === p.value
     put(n, 1, p.label)
-    put(n, 2, now, 'input')
+    put(n, 2, now, p.locked ? undefined : 'input')
     put(n, 3, p.kind === 'toggle' ? c.toggle : p.unit)
     put(n, 4, p.value as number | null)
     // השוואה כטקסט, כדי שתא ריק ואפס לא ייחשבו זהים
@@ -137,6 +137,7 @@ function addInputs(wb: ExcelJS.Workbook, v: Values) {
   })
   text(list.length + 3, c.note, 8)
   text(list.length + 4, t.colors, 8)
+  text(list.length + 5, c.pace, 8)
 }
 
 /* ===== קלט למנוע: מה כל תוספת משנה ===== */
@@ -204,7 +205,7 @@ function addCurve(wb: ExcelJS.Workbook, v: Values): Clock {
   curve.forEach((kw, i) => {
     const soc = (i + 1) * 5
     put(3 + i, 1, soc)
-    put(3 + i, 2, kw, 'input')
+    put(3 + i, 2, kw)
     put(3 + i, 3, soc >= lo && soc <= hi ? c.measured : c.estimated)
   })
   const kw = '$B$3:$B$22'
