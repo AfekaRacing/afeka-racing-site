@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // פונקציית השרת של ספר הרכב. הסודות נמצאים רק במשתני הסביבה ב-Vercel:
-// DATABASE_URL (מגיע מ-Neon) ו-CAR_LOG_KEY (המפתח שבקישור). הוראות: docs/car-log-setup.md
+// AFEKA_RACING_NEON_DATABASE_URL או DATABASE_URL (מגיע מ-Neon) ו-CAR_LOG_KEY (המפתח שבקישור). הוראות: docs/car-log-setup.md
 import { neon } from '@neondatabase/serverless'
 import { createCarLog } from './_carlog.js'
 
@@ -21,7 +21,9 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 export default async function handler(req: Req, res: Res) {
   res.setHeader('Cache-Control', 'no-store')
-  const { DATABASE_URL, CAR_LOG_KEY, VERCEL_ENV } = process.env
+  const { CAR_LOG_KEY, VERCEL_ENV } = process.env
+  // החיבור ב-Vercel הוגדר עם הקידומת AFEKA_RACING_NEON
+  const DATABASE_URL = process.env.AFEKA_RACING_NEON_DATABASE_URL || process.env.DATABASE_URL
   if (!DATABASE_URL || !CAR_LOG_KEY) return res.status(503).json({ error: 'ספר הרכב עוד לא הוגדר' })
   try {
     if (!handle) {

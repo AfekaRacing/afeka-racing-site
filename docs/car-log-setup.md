@@ -14,7 +14,7 @@
 
 1. vercel.com ← הפרויקט של האתר ← **Storage** ← **Create Database** ← **Neon**.
 2. מסלול **Free**. אזור: **Washington, D.C.** (שם רצות פונקציות השרת כברירת מחדל, אז זה הכי מהיר).
-3. מחברים לפרויקט, ומסמנים **Production** ו-**Preview**. המשתנה `DATABASE_URL` נוסף לבד.
+3. מחברים לפרויקט, ומסמנים **Production** ו-**Preview**. המשתנה `AFEKA_RACING_NEON_DATABASE_URL` נוסף לבד (בלי קידומת הוא נקרא `DATABASE_URL`, וגם זה עובד).
 
 הטבלאות נוצרות לבד בכניסה הראשונה.
 
