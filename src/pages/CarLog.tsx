@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { EntryDetails, NewReport, when } from '../carlog/Sheet'
+import { EntryDetails, NewReport, Stamp } from '../carlog/Sheet'
 import { linkKey, loadName, saveName, useCarLog } from '../carlog/client'
-import { carState, isActive, MAX_NAME, type Entry, type Kind } from '../carlog/model'
+import { carState, isActive, MAX_NAME, photosOf, type Entry, type Kind } from '../carlog/model'
 import { carLog as t } from '../data/carLog'
 import '../styles/carlog.css'
 
@@ -248,8 +248,9 @@ function CarStatus({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string)
                   <strong dir="auto">{e.data.title}</strong>
                   {e.data.severity === 'S2' && <span dir="auto">{e.data.limit || t.limitMissing}</span>}
                   <small>
-                    {t.status[e.data.status]} · {t.ui.reportedBy} <b><bdi>{e.createdBy}</bdi></b> · {when(e.createdAt)}
+                    {t.status[e.data.status]} · {t.ui.reportedBy} <b><bdi>{e.createdBy}</bdi></b> · <Stamp iso={e.createdAt} />
                   </small>
+                  <LastUpdate e={e} />
                 </button>
               </li>
             ))}
@@ -257,6 +258,20 @@ function CarStatus({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string)
         </>
       )}
     </section>
+  )
+}
+
+function LastUpdate({ e }: { e: Entry }) {
+  if (e.version < 2) return null
+  return (
+    <small className="cl-row__update">
+      {t.ui.updatedBy}{' '}
+      <b>
+        <bdi>{e.by}</bdi>
+      </b>{' '}
+      · <Stamp iso={e.at} />
+      {e.data.update && <span dir="auto">{e.data.update}</span>}
+    </small>
   )
 }
 
@@ -281,11 +296,12 @@ function Row({ e, onOpen }: { e: Entry; onOpen: () => void }) {
           <b>
             <bdi>{e.createdBy}</bdi>
           </b>{' '}
-          · {when(e.createdAt)}
+          · <Stamp iso={e.createdAt} />
         </small>
-        {e.version > 1 && (
+        <LastUpdate e={e} />
+        {photosOf(data).length > 0 && (
           <small>
-            {t.ui.updatedBy} <bdi>{e.by}</bdi> · {when(e.at)}
+            <span aria-hidden="true">📷</span> {photosOf(data).length === 1 ? `${t.photos.one} אחת` : `${photosOf(data).length} ${t.photos.many}`}
           </small>
         )}
       </span>

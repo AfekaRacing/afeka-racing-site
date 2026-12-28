@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { carLog as t } from '../data/carLog'
 import type { Data, Entry, FieldError, Kind, Version } from './model'
 
 const POLL = 15_000
@@ -56,13 +57,14 @@ type Json = {
   current?: Entry
   errors?: FieldError[]
   error?: string
+  jpeg?: string
 }
-async function request(key: string, query = '', body?: unknown): Promise<{ status: number; json: Json }> {
+async function request(key: string, query = '', body?: unknown, timeout = 20_000): Promise<{ status: number; json: Json }> {
   const r = await fetch(`/api/car-log${query}`, {
     method: body ? 'POST' : 'GET',
     headers: { 'x-car-log-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(timeout),
   })
   return { status: r.status, json: await r.json() }
 }
@@ -156,6 +158,34 @@ export function useCarLog(key: string) {
     [key],
   )
 
-  return { phase, entries, test, error, syncedAt, live, refresh, save, history }
+  /** null: נשמרה. אחרת, הטקסט שמציגים. */
+  const sendPhoto = useCallback(
+    async (p: { photo: string; entry: string; jpeg: string; by: string }): Promise<string | null> => {
+      try {
+        const { status, json } = await request(key, '', p, 60_000)
+        if (status === 401) setPhase('denied')
+        return status === 200 ? null : (json.error ?? t.photos.sendError)
+      } catch {
+        return t.photos.sendError
+      }
+    },
+    [key],
+  )
+
+  const seen = useRef(new Map<string, string>())
+  const photo = useCallback(
+    async (id: string) => {
+      const had = seen.current.get(id)
+      if (had) return had
+      const { status, json } = await request(key, `?photo=${id}`)
+      if (status !== 200 || !json.jpeg) throw new Error('photo')
+      const url = `data:image/jpeg;base64,${json.jpeg}`
+      seen.current.set(id, url)
+      return url
+    },
+    [key],
+  )
+
+  return { phase, entries, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo }
 }
 export type CarLogApi = ReturnType<typeof useCarLog>

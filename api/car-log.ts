@@ -33,7 +33,7 @@ export default async function handler(req: Req, res: Res) {
     const r = await handle({
       method: req.method ?? 'GET',
       key: one(req.headers['x-car-log-key']) ?? '',
-      params: { since: one(req.query?.since), entry: one(req.query?.entry) },
+      params: { since: one(req.query?.since), entry: one(req.query?.entry), photo: one(req.query?.photo) },
       body: typeof req.body === 'string' ? JSON.parse(req.body) : req.body,
     })
     return res.status(r.status).json(r.body)
