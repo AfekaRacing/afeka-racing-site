@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { EntryDetails, NewReport, Stamp } from '../carlog/Sheet'
+import { CarCard, EntryDetails, kmText, NewReport, Stamp, when } from '../carlog/Sheet'
 import { keyFrom, linkEntry, linkKey, loadName, saveName, useCarLog } from '../carlog/client'
 import { isIOS, Notifications } from '../carlog/push'
-import { carState, isActive, MAX_NAME, photosOf, type Entry, type Kind } from '../carlog/model'
+import { carState, isActive, MAX_NAME, odometer, photosOf, tripKm, type Entry, type Kind } from '../carlog/model'
 import { carLog as t } from '../data/carLog'
 import '../styles/carlog.css'
 
@@ -109,7 +109,8 @@ function NameGate({ onName }: { onName: (n: string) => void }) {
 
 function Log({ linkKey, name, setName }: { linkKey: string; name: string; setName: (n: string) => void }) {
   const api = useCarLog(linkKey)
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<Kind | 'any' | null>(null)
+  const [card, setCard] = useState(false)
   const [openId, setOpenId] = useState(linkEntry)
   const [toast, setToast] = useState('')
   const [filter, setFilter] = useState<Kind | 'all'>('all')
@@ -164,7 +165,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
   if (!name) return <NameGate onName={pickName} />
 
   const open = api.entries.find((e) => e.id === openId)
-  const list = api.entries.filter((e) => filter === 'all' || e.kind === filter).sort((a, b) => b.at.localeCompare(a.at))
+  const list = api.entries.filter((e) => e.kind !== 'card' && (filter === 'all' || e.kind === filter)).sort((a, b) => b.at.localeCompare(a.at))
 
   return (
     <>
@@ -176,6 +177,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
       )}
 
       <CarStatus entries={api.entries} onOpen={setOpenId} />
+      <CarKm entries={api.entries} onTrip={() => setAdding('trip')} onCard={() => setCard(true)} />
       <Notifications api={api} by={name} />
 
       <section aria-labelledby="cl-timeline">
@@ -188,7 +190,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
           )}
         </div>
         <div className="cl-filters">
-          {(['all', 'fault', 'change', 'note'] as const).map((k) => (
+          {(['all', 'fault', 'trip', 'change', 'note'] as const).map((k) => (
             <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>
               {k === 'all' ? t.ui.all : t.kinds[k].label}
             </button>
@@ -233,7 +235,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
       </p>
 
       <div className="cl-fab">
-        <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+        <button type="button" className="btn btn--primary" onClick={() => setAdding('any')}>
           <span aria-hidden="true">+</span> {t.ui.report}
         </button>
       </div>
@@ -245,18 +247,20 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
         <NewReport
           api={api}
           by={name}
-          onClose={() => setAdding(false)}
+          first={adding === 'any' ? undefined : adding}
+          onClose={() => setAdding(null)}
           onChangeName={() => {
-            setAdding(false)
+            setAdding(null)
             pickName('')
           }}
           onSaved={(e) => {
-            setAdding(false)
+            setAdding(null)
             setFilter('all')
             setToast(`✓ ${t.kinds[e.kind].saved}`)
           }}
         />
       )}
+      {card && <CarCard api={api} by={name} onClose={() => setCard(false)} />}
       {open && (
         <EntryDetails
           key={open.id}
@@ -314,6 +318,31 @@ function CarStatus({ entries, onOpen }: { entries: Entry[]; onOpen: (id: string)
   )
 }
 
+function CarKm({ entries, onTrip, onCard }: { entries: Entry[]; onTrip: () => void; onCard: () => void }) {
+  const { trips, total, before } = odometer(entries)
+  const day = (e: Entry) => (e.data.date ? `${e.data.date}T12:00:00Z` : e.createdAt)
+  const last = trips.map(day).sort().at(-1)
+  return (
+    <section className="cl-card cl-km" aria-labelledby="cl-km">
+      <h2 id="cl-km">{t.card.total}</h2>
+      <p className="cl-km__n">{kmText(total)}</p>
+      <p>
+        {trips.length ? t.card.trips(trips.length) : t.card.noTrips}
+        {last && ` · ${t.card.last} ${when(last).split(',')[0]}`}
+      </p>
+      {!before && <p className="cl-todo">{t.card.partial}</p>}
+      <div className="cl-km__go">
+        <button type="button" className="btn btn--green" onClick={onTrip}>
+          {t.card.addTrip}
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={onCard}>
+          {t.card.open}
+        </button>
+      </div>
+    </section>
+  )
+}
+
 function LastUpdate({ e }: { e: Entry }) {
   if (e.version < 2) return null
   return (
@@ -333,7 +362,9 @@ function Row({ e, onOpen }: { e: Entry; onOpen: () => void }) {
   const tag = data.cancelled
     ? { text: t.ui.cancelled, cls: 'off' }
     : kind !== 'fault'
-      ? null
+      ? kind === 'trip'
+        ? { text: kmText(tripKm(data) ?? 0), cls: 'done' }
+        : null
       : isActive(kind, data)
         ? { text: `${t.severity[data.severity].label} · ${t.status[data.status]}`, cls: data.severity }
         : { text: t.status.closed, cls: 'done' }

@@ -1,6 +1,7 @@
 // ספר הרכב: הכללים. אותו קוד רץ בדף (כדי להראות מה חסר) ובשרת (כדי שאי אפשר יהיה לעקוף).
 
-export type Kind = 'fault' | 'change' | 'note'
+/** card: כרטיס הרכב. רשומה אחת קבועה, שכל אחד מעדכן. */
+export type Kind = 'fault' | 'change' | 'trip' | 'note' | 'card'
 /** כל השדות הם טקסט. שדה ריק לא נשמר בכלל. */
 export type Data = Record<string, string>
 
@@ -24,7 +25,22 @@ export const MAX_PHOTOS = 6
 export const MAX_PHOTO_BYTES = 700_000
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export const CARD_ID = '00000000-0000-4000-8000-0000000000ca'
+/** השדות של כרטיס הרכב, לפי קבוצה. השמות שמוצגים נמצאים ב-src/data/carLog.ts. */
+export const CARD = {
+  general: ['kmBefore', 'mass', 'length', 'width', 'height', 'wheelbase', 'clearance', 'topSpeed', 'extra'],
+  mechanical: ['tires', 'pressureFront', 'pressureRear', 'pads', 'drive', 'springs', 'toe', 'camber'],
+  electric: ['battery', 'capacity', 'voltage', 'motor', 'motorSerial', 'controller', 'controllerFw', 'bmsFw', 'panels', 'mppt', 'wiring', 'fuses'],
+  telemetry: ['computer', 'pitApp', 'sim', 'gps'],
+  shell: ['canopy', 'windows', 'body', 'stickers'],
+  safety: ['extinguisher', 'belts', 'helmet'],
+} as const
+export type CardGroup = keyof typeof CARD
+const CARD_FIELDS: string[] = Object.values(CARD).flat()
+
 const FIELDS: Record<Kind, string[]> = {
+  trip: ['title', 'by', 'km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'before', 'date', 'purpose', 'drivers', 'minutes', 'socStart', 'socEnd', 'weather', 'details', 'update', 'photos'],
+  card: CARD_FIELDS,
   fault: ['title', 'severity', 'limit', 'dept', 'details', 'owner', 'status', 'cause', 'fix', 'verified', 'approvedBy', 'update', 'photos'],
   change: ['title', 'dept', 'why', 'before', 'after', 'revert', 'update', 'photos'],
   note: ['title', 'update', 'photos'],
@@ -33,7 +49,15 @@ const OPTIONS: Record<string, string[]> = {
   severity: ['S1', 'S2', 'S3'],
   status: ['open', 'working', 'closed'],
   dept: ['mechanical', 'electric', 'telemetry', 'shell'],
+  by: ['km', 'odo', 'laps'],
+  purpose: ['test', 'training', 'demo', 'race'],
+  before: ['yes'],
 }
+/** שדות של מספר בלבד */
+const NUMBERS = ['km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'minutes', 'socStart', 'socEnd', 'kmBefore']
+/** איך נמדד המרחק, ואיזה שדות צריך לכל דרך */
+const DISTANCE: Record<string, string[]> = { km: ['km'], odo: ['odoStart', 'odoEnd'], laps: ['laps', 'lapKm'] }
+const MAX_TRIP = 5000
 const CLOSING = ['cause', 'fix', 'verified']
 
 /** מה שגם מי שלא דיווח יכול לשנות: טיפול, סגירה, עדכון ותמונות. את השאר משנה רק המדווח. */
@@ -51,6 +75,21 @@ export function core(d: Data): Data {
 
 export const isKind = (k: unknown): k is Kind => typeof k === 'string' && Object.hasOwn(FIELDS, k)
 
+/** null: אי אפשר לחשב */
+export function tripKm(d: Data): number | null {
+  const v = (DISTANCE[d.by] ?? []).map((f) => (d[f] ? Number(d[f]) : NaN))
+  const km = d.by === 'odo' ? v[1] - v[0] : d.by === 'laps' ? v[0] * v[1] : (v[0] ?? NaN)
+  return Number.isFinite(km) && km > 0 ? Math.round(km * 100) / 100 : null
+}
+
+/** הק"מ של הרכב: מה שהיה לפני הספר, ועוד כל הנסיעות שלא בוטלו */
+export function odometer(entries: Entry[]) {
+  const trips = entries.filter((e) => e.kind === 'trip' && !e.data.cancelled)
+  const before = entries.find((e) => e.kind === 'card')?.data.kmBefore
+  const logged = trips.reduce((sum, e) => sum + (tripKm(e.data) ?? 0), 0)
+  return { trips, logged, before, total: Math.round((logged + Number(before ?? 0)) * 100) / 100 }
+}
+
 /** תקלה שעוד לא נסגרה ולא בוטלה */
 export const isActive = (kind: Kind, d: Data) => kind === 'fault' && !d.cancelled && d.status !== 'closed'
 const isBlocking = (kind: Kind, d: Data) => isActive(kind, d) && d.severity === 'S1'
@@ -62,10 +101,13 @@ export const needsApproval = (kind: Kind, prev: Data | null, next: Data) =>
 /** מנקה רווחים, שדות ריקים ושדות שלא קשורים לסוג הרשומה */
 export function normalize(kind: Kind, raw: Record<string, unknown>): Data {
   const d: Data = {}
-  for (const f of [...FIELDS[kind], 'cancelled']) {
+  for (const f of kind === 'card' ? FIELDS.card : [...FIELDS[kind], 'cancelled']) {
     const v = raw[f]
     if (typeof v === 'string' && v.trim()) d[f] = v.trim()
   }
+  // 1,200 נשמר כ-1200
+  for (const f of NUMBERS) if (d[f] && /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(d[f])) d[f] = d[f].replace(/,/g, '')
+  if (kind === 'trip') for (const [by, fields] of Object.entries(DISTANCE)) if (by !== d.by) for (const f of fields) delete d[f]
   const photos = [...new Set((d.photos ?? '').toLowerCase().split(',').filter((id) => UUID.test(id)))]
   if (photos.length) d.photos = photos.join(',')
   else delete d.photos
@@ -91,10 +133,24 @@ export function check(kind: Kind, prev: Data | null, next: Data, own = true): Fi
     if (foreign.length || !kept) return [{ field: 'own', text: 'רק מי שדיווח יכול לשנות את הפרטים או לבטל. אפשר להוסיף עדכון.' }]
   }
   if (photosOf(next).length > MAX_PHOTOS) errors.push({ field: 'photos', text: `אפשר לצרף עד ${MAX_PHOTOS} תמונות לדיווח` })
-  need('title', 'צריך לכתוב במשפט אחד מה קרה')
+  if (kind !== 'card') need('title', 'צריך לכתוב במשפט אחד מה קרה')
   for (const [f, v] of Object.entries(next)) {
     if (v.length > MAX_TEXT) errors.push({ field: f, text: `הטקסט ארוך מדי (עד ${MAX_TEXT} תווים)` })
     if (OPTIONS[f] && !OPTIONS[f].includes(v)) errors.push({ field: f, text: 'ערך לא מוכר' })
+    if (NUMBERS.includes(f) && !/^\d{1,7}(\.\d{1,3})?$/.test(v)) errors.push({ field: f, text: 'צריך לכתוב מספר בלבד' })
+  }
+  if (kind === 'trip') {
+    need('by', 'צריך לבחור איך נמדד המרחק')
+    const fields = DISTANCE[next.by] ?? []
+    for (const f of fields) need(f, 'צריך למלא כדי לדעת כמה ק"מ נסעתם')
+    if (fields.length && !errors.some((e) => fields.includes(e.field))) {
+      const km = tripKm(next)
+      if (km === null) errors.push({ field: fields.at(-1)!, text: next.by === 'odo' ? 'הקריאה בסוף צריכה להיות גדולה מהקריאה בהתחלה' : 'המרחק צריך להיות גדול מאפס' })
+      else if (km > MAX_TRIP) errors.push({ field: fields.at(-1)!, text: `יצא ${km} ק"מ. זה נראה גבוה מדי, בדקו את המספרים.` })
+    }
+    for (const f of ['socStart', 'socEnd']) if (Number(next[f]) > 100) errors.push({ field: f, text: 'אחוז טעינה הוא עד 100' })
+    // יום קדימה, בגלל הפרש השעות בין השרת לישראל
+    if (next.date && !(/^\d{4}-\d\d-\d\d$/.test(next.date) && Date.parse(next.date) <= Date.now() + 864e5)) errors.push({ field: 'date', text: 'תאריך לא תקין' })
   }
   if (kind === 'fault') {
     need('severity', 'צריך לבחור עד כמה זה חמור')
@@ -117,7 +173,7 @@ export function carState(entries: Entry[]): { state: CarState; active: Entry[] }
     .filter((e) => isActive(e.kind, e.data))
     .sort((a, b) => a.data.severity.localeCompare(b.data.severity) || b.createdAt.localeCompare(a.createdAt))
   const worst = active[0]?.data.severity
-  const state = !entries.some((e) => !e.data.cancelled) ? 'unknown' : worst === 'S1' ? 'blocked' : worst === 'S2' ? 'limited' : 'ok'
+  const state = !entries.some((e) => e.kind !== 'card' && !e.data.cancelled) ? 'unknown' : worst === 'S1' ? 'blocked' : worst === 'S2' ? 'limited' : 'ok'
   return { state, active }
 }
 

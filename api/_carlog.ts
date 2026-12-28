@@ -2,7 +2,7 @@
 // הלוגיקה של שרת ספר הרכב, בלי תלות ב-Vercel או ב-Neon, כדי שאפשר יהיה לבדוק אותה מקומית.
 // כל שמירה מוסיפה שורה. אין בקוד עדכון או מחיקה, וגם מסד הנתונים עצמו חוסם אותם.
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { changedFields, check, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
+import { CARD_ID, carState, changedFields, check, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
 
 import { carLog as t } from '../src/data/carLog.js'
 
@@ -40,8 +40,8 @@ function readSub(x: unknown): PushSub | null {
 
 /** מה שמופיע על המסך: מה קרה, באיזה דיווח, מי ומתי. null: לא שולחים, כדי לא להציף. */
 export function message(e: Entry, prev: Data | null) {
-  if (e.kind === 'note') return null
   const { data: d, kind } = e
+  if (kind !== 'fault' && kind !== 'change') return null
   const n = t.push.news
   const level = kind === 'fault' ? ` · ${t.severity[d.severity].label}: ${t.severity[d.severity].note}` : ''
   const icon = t.kinds[kind].icon
@@ -247,6 +247,8 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       typeof b.id !== 'string' ||
       !UUID.test(b.id) ||
       !isKind(b.kind) ||
+      // כרטיס הרכב הוא רשומה אחת, ורק היא
+      (b.kind === 'card') !== (b.id === CARD_ID) ||
       !Number.isInteger(b.base) ||
       (b.base as number) < 0 ||
       !b.data ||
@@ -270,8 +272,11 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     if ((current?.version ?? 0) !== base) return settle()
     if (current && current.kind !== b.kind) return { status: 400, body: { error: 'אי אפשר לשנות סוג של רשומה' } }
 
-    const errors = check(b.kind, (current?.data as Data) ?? null, next, !current || sameName(current.createdBy, by))
+    const errors = check(b.kind, (current?.data as Data) ?? null, next, !current || b.kind === 'card' || sameName(current.createdBy, by))
     if (errors.length) return { status: 400, body: { error: 'חסרים פרטים', errors } }
+    if (b.kind === 'trip' && !current && !next.before && carState(await latest()).state === 'blocked') {
+      return { status: 400, body: { error: 'הרכב מושבת', errors: [{ field: 'before', text: t.blockedTrip }] } }
+    }
     const old = photosOf(current?.data ?? {})
     const added = photosOf(next).filter((p) => !old.includes(p))
     if (added.length) {

@@ -707,3 +707,67 @@ div.cl-card {
   display: grid;
   gap: 12px;
 }
+
+/* ק"מ וכרטיס הרכב */
+.cl-km {
+  gap: 6px;
+}
+.cl-km__n,
+.cl-sum {
+  font-size: 2.2rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+.cl-sum {
+  font-size: 1.6rem;
+}
+.cl-km__go {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.cl-km__go .btn {
+  min-height: 52px;
+  padding-inline: 12px;
+}
+.cl-todo {
+  color: #8a5a00;
+  font-weight: 600;
+}
+.cl-by {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+.cl-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 14px;
+}
+.cl-group summary {
+  min-height: 52px;
+  padding-block: 13px;
+  cursor: pointer;
+}
+.cl-group .btn {
+  width: 100%;
+  margin-block: 14px;
+}
+.cl-field input[type='date'] {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #7a8a81;
+  border-radius: 10px;
+}
+/* ערך שהוא רק מספר עדיין מיושר לימין, כמו שאר השורות */
+.cl-dl dd {
+  text-align: right;
+}
+.cl-km__go .btn {
+  font-size: 1rem;
+  white-space: nowrap;
+}

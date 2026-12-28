@@ -1,10 +1,12 @@
 // כל הטקסטים של ספר הרכב. לא כותבים כאן שמות של אנשים: הריפו ציבורי.
-import type { CarState, Kind } from '../carlog/model.js'
+import type { CardGroup, CarState, Kind } from '../carlog/model.js'
 
 export type FieldDef = {
   id: string
   label: string
-  type?: 'text' | 'area' | 'choice'
+  type?: 'text' | 'area' | 'choice' | 'number' | 'date'
+  /** בחירה שאפשר לבטל בלחיצה שנייה */
+  optional?: boolean
   hint?: string
   options?: { id: string; label: string; note?: string }[]
 }
@@ -13,12 +15,87 @@ const dept: FieldDef = {
   id: 'dept',
   label: 'מחלקה',
   type: 'choice',
+  optional: true,
   options: [
     { id: 'mechanical', label: 'מכנית' },
     { id: 'electric', label: 'חשמל' },
     { id: 'telemetry', label: 'טלמטריה' },
     { id: 'shell', label: 'מעטפת' },
   ],
+}
+
+/** כרטיס הרכב. כאן רק שמות השדות: הערכים נשמרים במסד הנתונים, ומה שחסר מוצג כ-[להשלים]. */
+const cardGroups: Record<CardGroup, { label: string; fields: FieldDef[] }> = {
+  general: {
+    label: 'כללי',
+    fields: [
+      { id: 'kmBefore', label: 'ק"מ לפני פתיחת הספר', hint: 'נוסף לסכום הנסיעות', type: 'number' },
+      { id: 'mass', label: 'משקל הרכב (ק"ג)', hint: 'כדאי לציין אם עם סוללה ועם נהג' },
+      { id: 'length', label: 'אורך (מ"מ)' },
+      { id: 'width', label: 'רוחב (מ"מ)' },
+      { id: 'height', label: 'גובה (מ"מ)' },
+      { id: 'wheelbase', label: 'מרחק בין הסרנים (מ"מ)' },
+      { id: 'clearance', label: 'גובה מהקרקע (מ"מ)' },
+      { id: 'topSpeed', label: 'מהירות מרבית שנמדדה (קמ"ש)' },
+      { id: 'extra', label: 'עוד פרטים', hint: 'כל מה שאין לו שדה', type: 'area' },
+    ],
+  },
+  mechanical: {
+    label: 'מכנית',
+    fields: [
+      { id: 'tires', label: 'צמיגים מותקנים', hint: 'סוג, מידה ומספר סט' },
+      { id: 'pressureFront', label: 'לחץ אוויר קדמי' },
+      { id: 'pressureRear', label: 'לחץ אוויר אחורי' },
+      { id: 'pads', label: 'רפידות מותקנות' },
+      { id: 'drive', label: 'הנעה', hint: 'יחס תמסורת או hub motor' },
+      { id: 'springs', label: 'קפיצים ובולמים' },
+      { id: 'toe', label: 'Toe לכל גלגל' },
+      { id: 'camber', label: 'Camber לכל גלגל' },
+    ],
+  },
+  electric: {
+    label: 'חשמל',
+    fields: [
+      { id: 'battery', label: 'סוללה מותקנת', hint: 'A או B' },
+      { id: 'capacity', label: 'קיבולת הסוללה (kWh)' },
+      { id: 'voltage', label: 'מתח הסוללה (V)' },
+      { id: 'motor', label: 'מנוע' },
+      { id: 'motorSerial', label: 'מספר סידורי של המנוע' },
+      { id: 'controller', label: 'בקר', hint: 'דגם והגדרות עיקריות' },
+      { id: 'controllerFw', label: 'גרסת קושחה של הבקר' },
+      { id: 'bmsFw', label: 'גרסת קושחה של ה-BMS' },
+      { id: 'panels', label: 'פאנלים סולאריים', hint: 'שטח והספק' },
+      { id: 'mppt', label: 'MPPT' },
+      { id: 'wiring', label: 'חיווט ראשי' },
+      { id: 'fuses', label: 'נתיכים' },
+    ],
+  },
+  telemetry: {
+    label: 'טלמטריה',
+    fields: [
+      { id: 'computer', label: 'גרסת תוכנה של מחשב הרכב' },
+      { id: 'pitApp', label: 'גרסת אפליקציית הפיט' },
+      { id: 'sim', label: 'כרטיס SIM' },
+      { id: 'gps', label: 'GPS' },
+    ],
+  },
+  shell: {
+    label: 'מעטפת',
+    fields: [
+      { id: 'canopy', label: 'חופה ומנגנון סגירה' },
+      { id: 'windows', label: 'שמשות' },
+      { id: 'body', label: 'מצב המעטפת' },
+      { id: 'stickers', label: 'מדבקות ולוגואים' },
+    ],
+  },
+  safety: {
+    label: 'בטיחות',
+    fields: [
+      { id: 'extinguisher', label: 'מטף', hint: 'סוג ותאריך תפוגה' },
+      { id: 'belts', label: 'חגורות', hint: 'תאריך תפוגה' },
+      { id: 'helmet', label: 'קסדה', hint: 'תאריך תפוגה' },
+    ],
+  },
 }
 
 export const carLog = {
@@ -54,9 +131,13 @@ export const carLog = {
   activeTitle: 'תקלות פתוחות',
   limitMissing: 'המגבלה עוד לא נכתבה [להשלים]',
 
+  blockedTrip: 'הרכב מושבת ואסור לנסוע בו. אם הנסיעה הייתה לפני התקלה, סמנו את זה למטה ושמרו שוב.',
+
   kinds: {
     fault: { label: 'תקלה', add: 'תקלה', hint: 'משהו לא תקין', icon: '⚠️', saved: 'התקלה נרשמה' },
     change: { label: 'שינוי ברכב', add: 'שינוי ברכב', hint: 'משהו הוחלף או כוון', icon: '🔧', saved: 'השינוי נרשם' },
+    trip: { label: 'נסיעה', add: 'נסיעה', hint: 'כמה ק"מ נסע הרכב', icon: '🚗', saved: 'הנסיעה נרשמה' },
+    card: { label: 'כרטיס הרכב', add: '', hint: '', icon: '📋', saved: '' },
     note: { label: 'הערה', add: 'הערה', hint: 'כל דבר אחר', icon: '📝', saved: 'ההערה נרשמה' },
   } satisfies Record<Kind, { label: string; add: string; hint: string; icon: string; saved: string }>,
 
@@ -97,7 +178,73 @@ export const carLog = {
       ],
     },
     note: { main: [{ id: 'title', label: 'מה לרשום?', type: 'area' }], more: [] },
+    trip: {
+      main: [
+        { id: 'title', label: 'איפה נסעתם ולמה?', hint: 'משפט אחד מספיק' },
+        {
+          id: 'by',
+          label: 'איך נמדד המרחק?',
+          type: 'choice',
+          options: [
+            { id: 'km', label: 'ק"מ' },
+            { id: 'odo', label: 'מד המרחק' },
+            { id: 'laps', label: 'הקפות' },
+          ],
+        },
+        { id: 'km', label: 'כמה ק"מ נסעתם?', type: 'number' },
+        { id: 'odoStart', label: 'מד המרחק בהתחלה (ק"מ)', type: 'number' },
+        { id: 'odoEnd', label: 'מד המרחק בסוף (ק"מ)', type: 'number', hint: 'מד המרחק של הרכב מראה כ-1.5% יותר מהמרחק האמיתי – לא מכויל. הסכום לא מתוקן.' },
+        { id: 'laps', label: 'כמה הקפות?', type: 'number' },
+        { id: 'lapKm', label: 'אורך הקפה (ק"מ)', type: 'number' },
+      ],
+      more: [
+        { id: 'date', label: 'תאריך הנסיעה', type: 'date', hint: 'רק אם היא לא הייתה היום' },
+        {
+          id: 'purpose',
+          label: 'מטרה',
+          type: 'choice',
+          optional: true,
+          options: [
+            { id: 'test', label: 'ניסוי' },
+            { id: 'training', label: 'אימון נהגים' },
+            { id: 'demo', label: 'הדגמה' },
+            { id: 'race', label: 'תחרות' },
+          ],
+        },
+        { id: 'drivers', label: 'נהגים' },
+        { id: 'minutes', label: 'זמן נסיעה (דקות)', type: 'number' },
+        { id: 'socStart', label: 'סוללה בהתחלה (%)', type: 'number' },
+        { id: 'socEnd', label: 'סוללה בסוף (%)', type: 'number' },
+        { id: 'weather', label: 'תנאים', hint: 'למשל: חם, יבש או רטוב' },
+        { id: 'details', label: 'עוד פרטים', type: 'area' },
+      ],
+    },
+    card: { main: Object.values(cardGroups).flatMap((g) => g.fields), more: [] },
   } as Record<Kind, { main: FieldDef[]; more: FieldDef[] }>,
+  beforeForm: {
+    id: 'before',
+    label: 'הרכב מושבת עכשיו',
+    type: 'choice',
+    optional: true,
+    options: [{ id: 'yes', label: 'הנסיעה הייתה לפני התקלה' }],
+  } as FieldDef,
+  cardGroups,
+  card: {
+    title: 'כרטיס הרכב',
+    km: 'ק"מ',
+    total: 'סה"כ נסע הרכב',
+    partial: 'לא כולל ק"מ מלפני פתיחת הספר [להשלים]',
+    noTrips: 'עוד לא נרשמו נסיעות',
+    trips: (n: number) => (n === 1 ? 'נסיעה אחת' : `${n} נסיעות`),
+    last: 'אחרונה:',
+    addTrip: '🚗 רישום נסיעה',
+    open: '📋 פרטי הרכב',
+    filled: (n: number, all: number) => `מולאו ${n} מתוך ${all}`,
+    missing: '[להשלים]',
+    edit: 'עדכון',
+    lead: 'כל אחד יכול לעדכן. ליד כל פרט רשום מי עדכן אותו ומתי.',
+    loadError: 'לא הצלחנו לטעון מי עדכן כל פרט.',
+  },
   closeForm: [
     { id: 'cause', label: 'מה גרם לתקלה?' },
     { id: 'fix', label: 'מה תוקן?' },
@@ -217,6 +364,7 @@ export const carLog = {
     'כל הרשומות נשמרות במסד נתונים אחד בענן. מה שאחד רושם, כולם רואים תוך כמה שניות, בלי לרענן.',
     'שום דבר לא נמחק, גם לא תמונות. עריכה יוצרת גרסה חדשה, והקודמת נשמרת עם השם והשעה.',
     'רק מי שדיווח משנה את הפרטים. כל השאר מוסיפים עדכון או תמונה, מטפלים וסוגרים תקלה.',
+    'הק"מ של הרכב הוא סכום הנסיעות שנרשמו, ועוד מה שנסע לפני פתיחת הספר. נסיעה שבוטלה לא נספרת.',
     'השעה נקבעת בשרת, ואי אפשר לשנות אותה.',
     'אם שניים עורכים יחד, השני מקבל הודעה ובוחר מה לשמור.',
     'תקלה או שינוי ברכב, וגם עדכון שלהם, נשלחים כהתראה לכל טלפון שהפעיל התראות. הערות ותיקוני ניסוח לא שולחים התראה.',
@@ -231,8 +379,8 @@ export const carLog = {
   missing: [
     { title: 'גיבוי שבועי', text: 'קובץ אקסל, קובץ JSON והתמונות, פעם בשבוע' },
     { title: 'בדיקה לפני נסיעה', text: 'רשימה לכל מחלקה, עם "לא תקין" שפותח תקלה לבד' },
-    { title: 'רישום נסיעות', text: 'ק"מ, נהגים והקפות, וחסימה כשהרכב מושבת' },
-    { title: 'מה בנוי ברכב', text: 'תצורה לכל מחלקה, תמונות מצב נעולות והשוואה בין ניסויים' },
+    { title: 'תמונות מצב של הרכב', text: 'שמירה נעולה של פרטי הרכב לפני ניסוי, והשוואה בין ניסויים' },
+    { title: 'שינוי ברכב שמעדכן את הכרטיס', text: 'היום מעדכנים את פרטי הרכב בנפרד' },
     { title: 'אישור DR לשינויים', text: 'שינוי שמחכה לאישור, וקישור למחשבון' },
     { title: 'רכיבים', text: 'ספירת ק"מ ושעות, ומגבלות שימוש' },
     { title: 'חלקי חילוף', text: 'מלאי, מינימום, רשימת קניות ותקלה שמחכה לחלק' },

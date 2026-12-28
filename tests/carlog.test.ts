@@ -5,7 +5,7 @@ import { generateRequestDetails } from 'web-push'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createCarLog, type Query } from '../api/_carlog'
 import { createPush, vapidFrom } from '../api/_push'
-import { carState, check, mergeMine, normalize, type Data, type Entry, type Kind } from '../src/carlog/model'
+import { CARD_ID, carState, check, mergeMine, normalize, odometer, tripKm, type Data, type Entry, type Kind } from '../src/carlog/model'
 
 const db = new PGlite()
 const q: Query = async (text, params) => (await db.query(text, params as unknown[])).rows as Record<string, unknown>[]
@@ -288,5 +288,65 @@ describe('התראות', () => {
     })
     expect(d.headers.Authorization).toContain(`k=${vapidFrom('one').publicKey}`)
     expect(String(d.body)).not.toContain('תיאור')
+  })
+})
+
+describe('נסיעות וכרטיס הרכב', () => {
+  const fields = (d: Data) => check('trip', null, normalize('trip', d)).map((e) => e.field)
+  const own = createCarLog(async (text, params) => q(text.replaceAll('car_log', 'car_log_x'), params), { key: 'secret', test: false })
+  const save = async (id: string, base: number, kind: Kind, data: Data, by = 'בודק א') => {
+    const r = await own({ method: 'POST', key: 'secret', params: {}, body: { id, base, kind, data, by } })
+    return { status: r.status, body: r.body as Any }
+  }
+  const all = async () => ((await own({ method: 'GET', key: 'secret', params: {} })).body as Any).entries!
+
+  it('המרחק מחושב בשלוש הדרכים', () => {
+    expect(tripKm({ by: 'km', km: '12.5' })).toBe(12.5)
+    expect(tripKm({ by: 'odo', odoStart: '100.2', odoEnd: '112.7' })).toBe(12.5)
+    expect(tripKm({ by: 'laps', laps: '197', lapKm: '4' })).toBe(788)
+    expect(tripKm({ by: 'odo', odoStart: '10', odoEnd: '5' })).toBeNull()
+    expect(tripKm({ by: 'km' })).toBeNull()
+  })
+
+  it('חסר או לא הגיוני נדחה, ושדות של דרך אחרת לא נשמרים', () => {
+    expect(fields({ title: 'א' })).toEqual(['by'])
+    expect(fields({ title: 'א', by: 'laps', laps: '3' })).toEqual(['lapKm'])
+    expect(fields({ title: 'א', by: 'odo', odoStart: '10', odoEnd: '5' })).toEqual(['odoEnd'])
+    expect(fields({ title: 'א', by: 'km', km: 'הרבה' })).toEqual(['km'])
+    expect(fields({ title: 'א', by: 'km', km: '0' })).toEqual(['km'])
+    expect(fields({ title: 'א', by: 'km', km: '99999' })).toEqual(['km'])
+    expect(fields({ title: 'א', by: 'km', km: '5', socStart: '120', date: '2999-01-01' })).toEqual(['socStart', 'date'])
+    expect(normalize('trip', { title: 'א', by: 'km', km: '1,200', laps: '4' })).toEqual({ title: 'א', by: 'km', km: '1200' })
+  })
+
+  it('סה"כ ק"מ: נסיעות ומה שלפני הספר, בלי מה שבוטל', async () => {
+    const id = randomUUID()
+    await save(randomUUID(), 0, 'trip', { title: 'חניון', by: 'km', km: '10' })
+    await save(id, 0, 'trip', { title: 'כפול', by: 'laps', laps: '5', lapKm: '4' })
+    expect(odometer(await all())).toMatchObject({ total: 30, before: undefined })
+    await save(id, 1, 'trip', { title: 'כפול', by: 'laps', laps: '5', lapKm: '4', cancelled: 'נרשם פעמיים' })
+    await save(CARD_ID, 0, 'card', { kmBefore: '100' })
+    expect(odometer(await all()).total).toBe(110)
+  })
+
+  it('כרטיס הרכב: אחד בלבד, כל אחד מעדכן, ושדה לא מוכר לא נשמר', async () => {
+    const r = await save(CARD_ID, 1, 'card', { kmBefore: '100', tires: 'סט א', hack: 'x' }, 'בודק ב')
+    expect(r.body.entry).toMatchObject({ by: 'בודק ב', data: { kmBefore: '100', tires: 'סט א' } })
+    expect(r.body.entry.data.hack).toBeUndefined()
+    expect((await save(randomUUID(), 0, 'card', { mass: '1' })).status).toBe(400)
+    expect((await save(CARD_ID, 0, 'note', { title: 'א' })).status).toBe(400)
+    expect((await save(CARD_ID, 2, 'card', { kmBefore: 'מאה' })).body.errors[0].field).toBe('kmBefore')
+  })
+
+  it('רכב מושבת: אין רישום נסיעה, אלא אם היא הייתה לפני התקלה', async () => {
+    await save(randomUUID(), 0, 'fault', S1)
+    const d = { title: 'חניון', by: 'km', km: '3' }
+    expect((await save(randomUUID(), 0, 'trip', d)).body.errors[0].field).toBe('before')
+    expect((await save(randomUUID(), 0, 'trip', { ...d, before: 'yes' })).status).toBe(200)
+  })
+
+  it('כרטיס לבד לא קובע שהרכב תקין', () => {
+    const e: Entry = { id: CARD_ID, version: 1, kind: 'card', data: { mass: '1' }, by: '', at: '', createdBy: '', createdAt: '' }
+    expect(carState([e]).state).toBe('unknown')
   })
 })
