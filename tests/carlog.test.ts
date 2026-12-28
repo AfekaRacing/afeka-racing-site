@@ -219,11 +219,39 @@ describe('התראות', () => {
     const id = randomUUID()
     await go(report(id))
     await go(report(id)) // שליחה חוזרת אחרי תקלת רשת
-    await go(report(id, 1, { title: 'בלם לא מגיב', severity: 'S1', update: 'עוד בבדיקה' }))
     expect(sent.map((s) => s.endpoint).sort()).toEqual([at('a'), at('b')])
     expect(sent[0].m.title).toContain('משבית')
     expect(sent[0].m.body).toMatch(/^בלם לא מגיב\nדיווח: דנה, \d\d:\d\d$/)
     expect(sent[0].m.entry).toBe(id)
+  })
+
+  it('עדכון שולח התראה עם מה שהשתנה ומי עדכן, ותיקון ניסוח לא', async () => {
+    const id = randomUUID()
+    const d = { title: 'רעש', severity: 'S3' }
+    await go(report(id, 0, d))
+    const next = async (base: number, data: Data) => {
+      sent.length = 0
+      expect(await go(report(id, base, data))).toBe(200)
+      return sent[0]?.m
+    }
+    expect((await next(1, { ...d, update: 'נשמע גם היום' })).body).toMatch(/^רעש\nנשמע גם היום\nעדכון: דנה, /)
+    expect(await next(2, { ...d, dept: 'shell', details: 'מימין' })).toBeUndefined()
+    expect((await next(3, { ...d, status: 'working', owner: 'בודק ב' })).title).toContain('לטפל')
+    expect((await next(4, { ...d, severity: 'S2', limit: 'נסיעה איטית', status: 'working' })).title).toContain('מגביל')
+    expect((await next(5, { ...d, ...closing })).body).toContain('הוחלף צינור')
+    expect((await next(6, { ...d, status: 'open' })).title).toContain('חזרה')
+    expect((await next(7, { ...d, cancelled: 'כפול' })).body).toContain('כפול')
+  })
+
+  it('שינוי ברכב שולח התראה, והערה אף פעם לא', async () => {
+    const [n, c1] = [randomUUID(), randomUUID()]
+    sent.length = 0
+    await go({ id: n, base: 0, kind: 'note', by: 'דנה', data: { title: 'הערה' } })
+    await go({ id: n, base: 1, kind: 'note', by: 'דנה', data: { title: 'הערה', update: 'עוד' } })
+    expect(sent).toEqual([])
+    await go({ id: c1, base: 0, kind: 'change', by: 'דנה', data: { title: 'הוחלף צמיג' } })
+    await go({ id: c1, base: 1, kind: 'change', by: 'בודק', data: { title: 'הוחלף צמיג', update: 'כוון לחץ' } })
+    expect([...new Set(sent.map((s) => s.m.title))]).toEqual(['🔧 שינוי ברכב', '🔧 עדכון לשינוי ברכב'])
   })
 
   it('טלפון שביטל יורד מהרשימה, ותקלה בשליחה לא מפילה את הדיווח', async () => {

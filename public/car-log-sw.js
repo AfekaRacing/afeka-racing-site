@@ -12,7 +12,9 @@ self.addEventListener('push', (e) => {
   e.waitUntil(
     self.registration.showNotification(m.title || 'ספר הרכב', {
       body: m.body || '',
+      // עדכון מחליף את ההתראה הקודמת על אותו דיווח, במקום להצטבר
       tag: m.entry || 'car-log',
+      renotify: true,
       data: { entry: m.entry || '' },
       icon: '/car-log-app/icon-192.png',
       badge: '/car-log-app/badge.png',

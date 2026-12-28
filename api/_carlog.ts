@@ -38,14 +38,44 @@ function readSub(x: unknown): PushSub | null {
   return { endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }
 }
 
-/** מה שמופיע על המסך: סוג וחומרה, התיאור, מי דיווח ומתי */
-export function message(e: Entry) {
-  const kind = t.kinds[e.kind]
-  const level = e.kind === 'fault' ? t.severity[e.data.severity] : null
+/** מה שמופיע על המסך: מה קרה, באיזה דיווח, מי ומתי. null: לא שולחים, כדי לא להציף. */
+export function message(e: Entry, prev: Data | null) {
+  if (e.kind === 'note') return null
+  const { data: d, kind } = e
+  const n = t.push.news
+  const level = kind === 'fault' ? ` · ${t.severity[d.severity].label}: ${t.severity[d.severity].note}` : ''
+  const icon = t.kinds[kind].icon
+  const photos = photosOf(d).some((p) => !photosOf(prev ?? {}).includes(p))
+  let title = ''
+  let extra: string | undefined = d.update
+  if (!prev) {
+    title = `${icon} ${t.kinds[kind].label}${level}`
+    extra = d.limit
+  } else if (d.cancelled) {
+    title = `${n.cancelled}: ${t.kinds[kind].label}`
+    extra = d.cancelled
+  } else if (d.status !== prev.status && d.status === 'closed') {
+    title = n.closed
+    extra = `${n.fixed} ${d.fix}`
+  } else if (d.status !== prev.status && prev.status === 'closed') {
+    title = `${n.reopened}${level}`
+  } else if (d.severity !== prev.severity) {
+    title = `${n.severity}${level}`
+    extra = d.update ?? d.limit
+  } else if (d.status !== prev.status && d.status === 'working') {
+    title = n.working
+    extra = d.owner && `${n.owner} ${d.owner}`
+  } else if (d.limit !== prev.limit) {
+    title = n.limit
+    extra = d.limit
+  } else if (d.update || photos) {
+    title = `${icon} ${n.update[kind]}`
+    extra = d.update ?? n.photo
+  } else return null // תיקון ניסוח של המדווח
   const at = new Date(e.at).toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' })
   return {
-    title: `${kind.icon} ${kind.label}${level ? ` · ${level.label}: ${level.note}` : ''}`,
-    body: [e.data.title.slice(0, 300), e.data.limit?.slice(0, 200), `${t.ui.reportedBy} ${e.by}, ${at}`].filter(Boolean).join('\n'),
+    title,
+    body: [d.title.slice(0, 200), extra?.slice(0, 300), `${prev ? n.by : t.ui.reportedBy} ${e.by}, ${at}`].filter(Boolean).join('\n'),
     entry: e.id,
   }
 }
@@ -146,10 +176,11 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     return sent.filter(Boolean).length
   }
 
-  async function notify(entry: Entry) {
-    if (!opts.push) return
+  async function notify(entry: Entry, prev: Data | null) {
+    const m = message(entry, prev)
+    if (!opts.push || !m) return
     try {
-      await deliver((await q(`select endpoint, p256dh, auth from ${table}_push`)) as unknown as PushSub[], message(entry))
+      await deliver((await q(`select endpoint, p256dh, auth from ${table}_push`)) as unknown as PushSub[], m)
     } catch (e) {
       console.error('car-log push failed', e instanceof Error ? e.message : 'unknown')
     }
@@ -265,7 +296,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       throw e
     }
     const [entry] = await latest(b.id)
-    if (base === 0) await notify(entry)
+    await notify(entry, (current?.data as Data) ?? null)
     return { status: 200, body: { entry } }
   }
 
