@@ -680,3 +680,30 @@ div.cl-card {
   top: calc(12px + env(safe-area-inset-top, 0px));
   inset-inline-end: 12px;
 }
+
+/* התראות */
+.cl-push {
+  display: grid;
+  gap: 10px;
+}
+.cl-push ol {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+.cl-push p:empty {
+  display: none;
+}
+.cl-push--on {
+  gap: 0;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  background: #d3f3e2;
+}
+.cl-push--on > div {
+  display: flex;
+  gap: 24px;
+}
+.cl-paste {
+  display: grid;
+  gap: 12px;
+}

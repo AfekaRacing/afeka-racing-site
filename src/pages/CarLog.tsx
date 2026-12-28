@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { EntryDetails, NewReport, Stamp } from '../carlog/Sheet'
-import { linkKey, loadName, saveName, useCarLog } from '../carlog/client'
+import { keyFrom, linkEntry, linkKey, loadName, saveName, useCarLog } from '../carlog/client'
+import { isIOS, Notifications } from '../carlog/push'
 import { carState, isActive, MAX_NAME, photosOf, type Entry, type Kind } from '../carlog/model'
 import { carLog as t } from '../data/carLog'
 import '../styles/carlog.css'
@@ -16,12 +17,15 @@ export default function CarLog() {
     document.title = t.metaTitle
     // העמוד לא אמור להופיע בחיפוש
     const meta = Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex, nofollow' })
-    document.head.append(meta)
+    // רק העמוד הזה ניתן להתקנה כאפליקציה, ולא שאר האתר
+    const app = Object.assign(document.createElement('link'), { rel: 'manifest', href: `/car-log-app/${isIOS ? 'ios' : 'app'}.webmanifest` })
+    const short = Object.assign(document.createElement('meta'), { name: 'apple-mobile-web-app-title', content: t.title })
+    document.head.append(meta, app, short)
     const onHash = () => setKey(linkKey())
     window.addEventListener('hashchange', onHash)
     return () => {
       document.title = title
-      meta.remove()
+      for (const x of [meta, app, short]) x.remove()
       window.removeEventListener('hashchange', onHash)
     }
   }, [])
@@ -44,7 +48,38 @@ function Closed({ text }: { text: string }) {
     <div className="cl-card">
       <h2>{t.gate.noKeyTitle}</h2>
       <p>{text}</p>
+      <PasteLink />
     </div>
+  )
+}
+
+/** באייפון, האייקון במסך הבית לא מכיר את מה שנשמר ב-Safari. אם הקישור אבד, מדביקים אותו פעם אחת. */
+function PasteLink() {
+  const [v, setV] = useState('')
+  const [bad, setBad] = useState(false)
+  return (
+    <form
+      className="cl-paste"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const k = keyFrom(v)
+        setBad(!k)
+        if (k) window.location.hash = `k=${k}`
+      }}
+    >
+      <div className="cl-field">
+        <label htmlFor="cl-paste">{t.gate.paste}</label>
+        <input id="cl-paste" type="text" dir="ltr" autoComplete="off" value={v} aria-invalid={bad} onChange={(e) => setV(e.target.value)} />
+      </div>
+      {bad && (
+        <p className="cl-error" role="alert">
+          {t.gate.pasteBad}
+        </p>
+      )}
+      <button type="submit" className="btn btn--green cl-submit" disabled={!v.trim()}>
+        {t.gate.pasteButton}
+      </button>
+    </form>
   )
 }
 
@@ -75,7 +110,7 @@ function NameGate({ onName }: { onName: (n: string) => void }) {
 function Log({ linkKey, name, setName }: { linkKey: string; name: string; setName: (n: string) => void }) {
   const api = useCarLog(linkKey)
   const [adding, setAdding] = useState(false)
-  const [openId, setOpenId] = useState('')
+  const [openId, setOpenId] = useState(linkEntry)
   const [toast, setToast] = useState('')
   const [filter, setFilter] = useState<Kind | 'all'>('all')
 
@@ -84,6 +119,23 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
     const timer = setTimeout(() => setToast(''), 4000)
     return () => clearTimeout(timer)
   }, [toast])
+
+  // לחיצה על התראה כשהעמוד כבר פתוח
+  useEffect(() => {
+    const show = (id: string) => {
+      if (!id) return
+      void api.refresh()
+      setOpenId(id)
+    }
+    const onMessage = (e: MessageEvent) => show(String(e.data?.entry ?? ''))
+    const onHash = () => show(linkEntry())
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    window.addEventListener('hashchange', onHash)
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onMessage)
+      window.removeEventListener('hashchange', onHash)
+    }
+  }, [api.refresh])
 
   const pickName = (n: string) => {
     saveName(n)
@@ -124,6 +176,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
       )}
 
       <CarStatus entries={api.entries} onOpen={setOpenId} />
+      <Notifications api={api} by={name} />
 
       <section aria-labelledby="cl-timeline">
         <div className="cl-bar">

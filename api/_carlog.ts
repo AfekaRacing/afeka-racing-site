@@ -4,18 +4,51 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { changedFields, check, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
 
+import { carLog as t } from '../src/data/carLog.js'
+
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
 export type CarLogRequest = {
   method: string
   key: string
-  params: { since?: string; entry?: string; photo?: string }
+  params: { since?: string; entry?: string; photo?: string; push?: string }
   body?: unknown
 }
+export type PushSub = { endpoint: string; p256dh: string; auth: string }
+export type Push = { publicKey: string; send: (sub: PushSub, payload: string) => Promise<number> }
 type Reply = { status: number; body: unknown }
 
 const MAX_BODY = 20_000
 /** המסלול החינמי הוא 1GB. עוצרים תמונות לפני שהמקום נגמר, כדי שתמיד יהיה מקום לדיווחים. */
 const PHOTO_SPACE = 800_000_000
+
+const MAX_DEVICES = 300
+/** שולחים רק לשירותי ההתראות של הדפדפנים, כדי שאי אפשר יהיה לכוון את השרת לכתובת אחרת */
+const PUSH_HOST = /^(fcm\.googleapis\.com|web\.push\.apple\.com|[\w-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[\w.-]+\.notify\.windows\.com)$/
+
+function readSub(x: unknown): PushSub | null {
+  const s = x as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } } | null
+  const ok = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && /^[\w-]+={0,2}$/.test(v)
+  if (typeof s?.endpoint !== 'string' || s.endpoint.length > 1000 || !ok(s.keys?.p256dh, 120) || !ok(s.keys?.auth, 60)) return null
+  try {
+    const u = new URL(s.endpoint)
+    if (u.protocol !== 'https:' || u.port || !PUSH_HOST.test(u.hostname)) return null
+  } catch {
+    return null
+  }
+  return { endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }
+}
+
+/** מה שמופיע על המסך: סוג וחומרה, התיאור, מי דיווח ומתי */
+export function message(e: Entry) {
+  const kind = t.kinds[e.kind]
+  const level = e.kind === 'fault' ? t.severity[e.data.severity] : null
+  const at = new Date(e.at).toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' })
+  return {
+    title: `${kind.icon} ${kind.label}${level ? ` · ${level.label}: ${level.note}` : ''}`,
+    body: [e.data.title.slice(0, 300), e.data.limit?.slice(0, 200), `${t.ui.reportedBy} ${e.by}, ${at}`].filter(Boolean).join('\n'),
+    entry: e.id,
+  }
+}
 
 const sha = (s: string) => createHash('sha256').update(s).digest()
 const sameKey = (a: string, b: string) => timingSafeEqual(sha(a), sha(b))
@@ -38,6 +71,14 @@ async function createTable(q: Query, table: string) {
     by_name text not null,
     at timestamptz not null default now()
   )`)
+  // טלפונים שביקשו התראות. זו לא רשומה בספר, ולכן כאן כן מוחקים.
+  await q(`create table if not exists ${table}_push (
+    endpoint text primary key,
+    p256dh text not null,
+    auth text not null,
+    by_name text not null,
+    at timestamptz not null default now()
+  )`)
   await q(`create or replace function ${table}_locked() returns trigger language plpgsql as
     $$ begin raise exception 'car log is append only'; end $$`)
   for (const x of [table, `${table}_photos`]) {
@@ -46,7 +87,7 @@ async function createTable(q: Query, table: string) {
   }
 }
 
-export function createCarLog(q: Query, opts: { key: string; test: boolean; photoSpace?: number }) {
+export function createCarLog(q: Query, opts: { key: string; test: boolean; photoSpace?: number; push?: Push }) {
   // נתוני ניסיון נשמרים בטבלה נפרדת, כי אי אפשר למחוק רשומות
   const table = opts.test ? 'car_log_test' : 'car_log'
   let ready: Promise<void> | null = null
@@ -70,6 +111,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     )) as unknown as Entry[]
 
   async function read(p: CarLogRequest['params']): Promise<Reply> {
+    if (p.push) return opts.push ? { status: 200, body: { publicKey: opts.push.publicKey } } : { status: 503, body: { error: t.push.off } }
     if (p.photo) {
       if (!UUID.test(p.photo)) return { status: 400, body: { error: 'בקשה לא תקינה' } }
       const [r] = await q(`select encode(jpeg, 'base64') as jpeg from ${table}_photos where id = $1`, [p.photo])
@@ -88,6 +130,55 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     const rev = `${r.last}-${r.n}`
     if (p.since === rev) return { status: 200, body: { rev, test: opts.test } }
     return { status: 200, body: { rev, test: opts.test, entries: await latest() } }
+  }
+
+  /** תקלה בשליחה אף פעם לא מפילה את שמירת הדיווח */
+  async function deliver(subs: PushSub[], payload: object): Promise<number> {
+    const text = JSON.stringify(payload)
+    const sent = await Promise.all(
+      subs.map(async (s) => {
+        const code = await Promise.race([opts.push!.send(s, text).catch(() => 0), new Promise<number>((r) => setTimeout(r, 6000, 0))])
+        // הטלפון ביטל את ההתראות, או שהקישור הסודי הוחלף
+        if ([403, 404, 410].includes(code)) await q(`delete from ${table}_push where endpoint = $1`, [s.endpoint]).catch(() => {})
+        return code >= 200 && code < 300
+      }),
+    )
+    return sent.filter(Boolean).length
+  }
+
+  async function notify(entry: Entry) {
+    if (!opts.push) return
+    try {
+      await deliver((await q(`select endpoint, p256dh, auth from ${table}_push`)) as unknown as PushSub[], message(entry))
+    } catch (e) {
+      console.error('car-log push failed', e instanceof Error ? e.message : 'unknown')
+    }
+  }
+
+  async function writePush(b: { push?: unknown; sub?: unknown; by?: unknown }): Promise<Reply> {
+    const sub = readSub(b.sub)
+    const by = typeof b.by === 'string' ? b.by.trim() : ''
+    if (!opts.push) return { status: 503, body: { error: t.push.off } }
+    if (!sub || by.length < 2 || by.length > MAX_NAME) return { status: 400, body: { error: 'בקשה לא תקינה' } }
+    if (b.push === 'off') {
+      await q(`delete from ${table}_push where endpoint = $1`, [sub.endpoint])
+      return { status: 200, body: {} }
+    }
+    if (b.push === 'on') {
+      const [n] = await q(`select count(*) as n from ${table}_push where endpoint <> $1`, [sub.endpoint])
+      if (Number(n.n) >= MAX_DEVICES) return { status: 507, body: { error: t.push.fullUp } }
+      await q(
+        `insert into ${table}_push (endpoint, p256dh, auth, by_name) values ($1, $2, $3, $4)
+         on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, by_name = excluded.by_name`,
+        [sub.endpoint, sub.p256dh, sub.auth, by],
+      )
+      return { status: 200, body: {} }
+    }
+    if (b.push === 'test') {
+      const ok = await deliver([sub], { title: t.push.testTitle, body: `${t.push.testBody} ${by}` })
+      return ok ? { status: 200, body: {} } : { status: 502, body: { error: t.push.testFailed } }
+    }
+    return { status: 400, body: { error: 'בקשה לא תקינה' } }
   }
 
   /** התמונה נשמרת לפני הדיווח. שליחה חוזרת של אותה תמונה לא יוצרת כפילות. */
@@ -116,6 +207,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
 
   async function write(body: unknown): Promise<Reply> {
     if (body && typeof body === 'object' && 'photo' in body) return writePhoto(body)
+    if (body && typeof body === 'object' && 'push' in body) return writePush(body)
     const b = body as { id?: unknown; base?: unknown; kind?: unknown; data?: unknown; by?: unknown } | null
     const by = typeof b?.by === 'string' ? b.by.trim() : ''
     if (
@@ -173,6 +265,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       throw e
     }
     const [entry] = await latest(b.id)
+    if (base === 0) await notify(entry)
     return { status: 200, body: { entry } }
   }
 

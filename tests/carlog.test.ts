@@ -1,8 +1,10 @@
 // ספר הרכב מול Postgres אמיתי (PGlite, בזיכרון): הרשאה, גרסאות, התנגשויות וכללי הסגירה
 import { PGlite } from '@electric-sql/pglite'
-import { randomUUID } from 'node:crypto'
+import { createECDH, randomBytes, randomUUID } from 'node:crypto'
+import { generateRequestDetails } from 'web-push'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createCarLog, type Query } from '../api/_carlog'
+import { createPush, vapidFrom } from '../api/_push'
 import { carState, check, mergeMine, normalize, type Data, type Entry, type Kind } from '../src/carlog/model'
 
 const db = new PGlite()
@@ -194,5 +196,69 @@ describe('תמונות', () => {
     const [a, b, c] = ['a', 'b', 'c']
     expect(mergeMine({ photos: 'a' }, { photos: 'a,b' }, { photos: 'a,c' }).photos.split(',').sort()).toEqual([a, b, c])
     expect(mergeMine({ photos: 'a' }, { photos: 'a,b' }, {}).photos).toBe(b)
+  })
+})
+
+describe('התראות', () => {
+  const sent: { endpoint: string; m: { title: string; body: string; entry: string } }[] = []
+  const codes: Record<string, number> = {}
+  const c = createCarLog(q, {
+    key: 'secret',
+    test: false,
+    push: { publicKey: 'pub', send: async (s, p) => (sent.push({ endpoint: s.endpoint, m: JSON.parse(p) }), codes[s.endpoint] ?? 201) },
+  })
+  const go = async (body: object, key = 'secret') => (await c({ method: 'POST', key, params: {}, body })).status
+  const at = (x: string) => `https://fcm.googleapis.com/fcm/send/${x}`
+  const sub = (endpoint: string) => ({ endpoint, keys: { p256dh: 'BAbc_-1', auth: 'xyz_-9' } })
+  const report = (id: string, base = 0, data: Data = { title: 'בלם לא מגיב', severity: 'S1' }) => ({ id, base, kind: 'fault', by: 'דנה', data })
+
+  it('דיווח חדש מגיע לכל הטלפונים עם התיאור ומי דיווח, ורק פעם אחת', async () => {
+    expect(await go({ push: 'on', sub: sub(at('a')), by: 'בודק א' })).toBe(200)
+    expect(await go({ push: 'on', sub: sub(at('a')), by: 'בודק א' })).toBe(200)
+    expect(await go({ push: 'on', sub: sub(at('b')), by: 'בודק ב' })).toBe(200)
+    const id = randomUUID()
+    await go(report(id))
+    await go(report(id)) // שליחה חוזרת אחרי תקלת רשת
+    await go(report(id, 1, { title: 'בלם לא מגיב', severity: 'S1', update: 'עוד בבדיקה' }))
+    expect(sent.map((s) => s.endpoint).sort()).toEqual([at('a'), at('b')])
+    expect(sent[0].m.title).toContain('משבית')
+    expect(sent[0].m.body).toMatch(/^בלם לא מגיב\nדיווח: דנה, \d\d:\d\d$/)
+    expect(sent[0].m.entry).toBe(id)
+  })
+
+  it('טלפון שביטל יורד מהרשימה, ותקלה בשליחה לא מפילה את הדיווח', async () => {
+    codes[at('a')] = 410
+    codes[at('b')] = 0
+    expect(await go(report(randomUUID()))).toBe(200)
+    sent.length = 0
+    expect(await go(report(randomUUID()))).toBe(200)
+    expect(sent.map((s) => s.endpoint)).toEqual([at('b')])
+    expect(await go({ push: 'off', sub: sub(at('b')), by: 'בודק ב' })).toBe(200)
+    sent.length = 0
+    await go(report(randomUUID()))
+    expect(sent).toEqual([])
+  })
+
+  it('בלי מפתח או עם כתובת שאינה שירות התראות נדחה', async () => {
+    expect(await go({ push: 'on', sub: sub(at('x')), by: 'בודק' }, 'wrong')).toBe(401)
+    for (const bad of ['http://fcm.googleapis.com/x', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://localhost/x', 'https://fcm.googleapis.com:8080/x']) {
+      expect(await go({ push: 'on', sub: sub(bad), by: 'בודק' })).toBe(400)
+    }
+  })
+
+  it('מפתח החתימה קבוע לכל קישור, ומשתנה כשמחליפים אותו', () => {
+    expect(vapidFrom('one')).toEqual(vapidFrom('one'))
+    expect(vapidFrom('one').publicKey).not.toBe(vapidFrom('two').publicKey)
+    expect(Buffer.from(createPush('one').publicKey, 'base64url').length).toBe(65)
+  })
+
+  it('ההודעה מוצפנת ונחתמת עם המפתח שנגזר', () => {
+    const phone = createECDH('prime256v1')
+    const keys = { p256dh: phone.generateKeys('base64url'), auth: randomBytes(16).toString('base64url') }
+    const d = generateRequestDetails({ endpoint: at('z'), keys }, 'תיאור התקלה', {
+      vapidDetails: { subject: 'https://afeka-racing-site.vercel.app', ...vapidFrom('one') },
+    })
+    expect(d.headers.Authorization).toContain(`k=${vapidFrom('one').publicKey}`)
+    expect(String(d.body)).not.toContain('תיאור')
   })
 })

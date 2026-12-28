@@ -12,7 +12,12 @@ function carLogDev(): Plugin {
         const { PGlite } = await import('@electric-sql/pglite')
         const db = new PGlite()
         const { createCarLog } = await server.ssrLoadModule('/api/_carlog.ts')
-        return createCarLog(async (text: string, params?: unknown[]) => (await db.query(text, params)).rows, { key: 'dev', test: true })
+        const { createPush } = await server.ssrLoadModule('/api/_push.ts')
+        return createCarLog(async (text: string, params?: unknown[]) => (await db.query(text, params)).rows, {
+          key: 'dev',
+          test: true,
+          push: createPush('dev'),
+        })
       }
       server.middlewares.use('/api/car-log', async (req, res) => {
         let raw = ''

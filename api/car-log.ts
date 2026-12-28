@@ -3,6 +3,7 @@
 // AFEKA_RACING_NEON_DATABASE_URL או DATABASE_URL (מגיע מ-Neon) ו-CAR_LOG_KEY (המפתח שבקישור). הוראות: docs/car-log-setup.md
 import { neon } from '@neondatabase/serverless'
 import { createCarLog } from './_carlog.js'
+import { createPush } from './_push.js'
 
 type Req = {
   method?: string
@@ -28,12 +29,16 @@ export default async function handler(req: Req, res: Res) {
   try {
     if (!handle) {
       const sql = neon(DATABASE_URL)
-      handle = createCarLog((text, params) => sql.query(text, params), { key: CAR_LOG_KEY.trim(), test: VERCEL_ENV !== 'production' })
+      handle = createCarLog((text, params) => sql.query(text, params), {
+        key: CAR_LOG_KEY.trim(),
+        test: VERCEL_ENV !== 'production',
+        push: createPush(CAR_LOG_KEY.trim()),
+      })
     }
     const r = await handle({
       method: req.method ?? 'GET',
       key: one(req.headers['x-car-log-key']) ?? '',
-      params: { since: one(req.query?.since), entry: one(req.query?.entry), photo: one(req.query?.photo) },
+      params: { since: one(req.query?.since), entry: one(req.query?.entry), photo: one(req.query?.photo), push: one(req.query?.push) },
       body: typeof req.body === 'string' ? JSON.parse(req.body) : req.body,
     })
     return res.status(r.status).json(r.body)

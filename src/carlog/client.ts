@@ -34,6 +34,14 @@ export function linkKey() {
   return k
 }
 
+/** מקבל קישור מלא או רק את המפתח */
+export function keyFrom(text: string) {
+  const s = text.trim()
+  return /#k=([\w-]+)/.exec(s)?.[1] ?? (/^[\w-]{20,}$/.test(s) ? s : '')
+}
+/** הדיווח שהתראה פתחה */
+export const linkEntry = () => new URLSearchParams(window.location.hash.slice(1)).get('e') ?? ''
+
 export const loadName = () => read(NAME)
 export const saveName = (n: string) => store(NAME, n)
 
@@ -58,6 +66,7 @@ type Json = {
   errors?: FieldError[]
   error?: string
   jpeg?: string
+  publicKey?: string
 }
 async function request(key: string, query = '', body?: unknown, timeout = 20_000): Promise<{ status: number; json: Json }> {
   const r = await fetch(`/api/car-log${query}`, {
@@ -172,6 +181,24 @@ export function useCarLog(key: string) {
     [key],
   )
 
+  /** הפעלה, כיבוי וניסיון של התראות. null: הצליח. אחרת, הטקסט שמציגים. */
+  const push = useCallback(
+    async (action: 'on' | 'off' | 'test', sub: PushSubscription, by: string): Promise<string | null> => {
+      try {
+        const { status, json } = await request(key, '', { push: action, sub: sub.toJSON(), by })
+        return status === 200 ? null : (json.error ?? t.push.error)
+      } catch {
+        return t.push.error
+      }
+    },
+    [key],
+  )
+  const pushKey = useCallback(async () => {
+    const { status, json } = await request(key, '?push=key')
+    if (status !== 200 || !json.publicKey) throw new Error('push')
+    return json.publicKey
+  }, [key])
+
   const seen = useRef(new Map<string, string>())
   const photo = useCallback(
     async (id: string) => {
@@ -186,6 +213,6 @@ export function useCarLog(key: string) {
     [key],
   )
 
-  return { phase, entries, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo }
+  return { phase, entries, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
 }
 export type CarLogApi = ReturnType<typeof useCarLog>
