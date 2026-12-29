@@ -6,6 +6,9 @@
 param(
   [Parameter(Mandatory = $true)][string]$Folder,
   [string]$LinkFile = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'car-log-secret-link.txt'),
+  # Private folder for the copy that runs every week. Never the backup folder: that one may be shared,
+  # and anyone who can edit the script there could run code on this computer
+  [string]$ScriptFolder = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'car-log-backup'),
   [switch]$Install
 )
 $ErrorActionPreference = 'Stop'
@@ -18,6 +21,8 @@ function Write-Log([string]$text) {
 }
 
 $Folder = [IO.Path]::GetFullPath($Folder)
+# A shared folder that disappeared (shortcut removed, OneDrive signed out) must fail, not be recreated only on this computer
+if (-not (Test-Path -LiteralPath (Split-Path $Folder))) { throw "The parent folder does not exist: $Folder" }
 [void](New-Item -ItemType Directory -Force -Path $Folder)
 $work = $null
 try {
@@ -90,7 +95,8 @@ try {
   Write-Log "OK: $rows saves, $($photos.Count) photos, $excel"
 
   if ($Install) {
-    $copy = Join-Path $Folder 'car-log-backup.ps1'
+    [void](New-Item -ItemType Directory -Force -Path $ScriptFolder)
+    $copy = Join-Path ([IO.Path]::GetFullPath($ScriptFolder)) 'car-log-backup.ps1'
     if ($PSCommandPath -ne $copy) { Copy-Item -LiteralPath $PSCommandPath -Destination $copy -Force }
     $arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Folder "{1}" -LinkFile "{2}"' -f $copy, $Folder, [IO.Path]::GetFullPath($LinkFile)
     # A run that was missed because the computer was off starts when it is on again
