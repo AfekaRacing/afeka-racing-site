@@ -4,13 +4,15 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { CARD_ID, carState, changedFields, check, checkParts, isCommon, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry, type LogRow, type PhotoRow } from '../src/carlog/model.js'
 
+import { createTeam, GUEST, type Access } from './_team.js'
+import { allowed, signed } from '../src/carlog/team.js'
 import { carLog as t } from '../src/data/carLog.js'
 
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
 export type CarLogRequest = {
   method: string
   key: string
-  params: { since?: string; entry?: string; photo?: string; push?: string; all?: string; xlsx?: string }
+  params: { since?: string; entry?: string; photo?: string; push?: string; all?: string; xlsx?: string; remind?: string }
   body?: unknown
 }
 export type PushSub = { endpoint: string; p256dh: string; auth: string }
@@ -115,6 +117,7 @@ async function createTable(q: Query, table: string) {
     by_name text not null,
     at timestamptz not null default now()
   )`)
+  await q(`alter table ${table}_push add column if not exists person uuid`)
   // מתי נשמר גיבוי מחוץ למסד הנתונים. ככה רואים בדף אם הגיבוי הפסיק לרוץ.
   await q(`create table if not exists ${table}_backups (
     at timestamptz not null default now(),
@@ -129,14 +132,19 @@ async function createTable(q: Query, table: string) {
   }
 }
 
-export function createCarLog(q: Query, opts: { key: string; test: boolean; photoSpace?: number; push?: Push }) {
+export function createCarLog(q: Query, opts: { key: string; test: boolean; photoSpace?: number; push?: Push; now?: () => Date }) {
   // נתוני ניסיון נשמרים בטבלה נפרדת, כי אי אפשר למחוק רשומות
   const table = opts.test ? 'car_log_test' : 'car_log'
+  const team = createTeam(q, { table, key: opts.key, latest: () => latest(), tell, now: opts.now ?? (() => new Date()) })
   let ready: Promise<void> | null = null
+  const create = async () => {
+    await createTable(q, table)
+    await team.create()
+  }
   const setup = () =>
-    (ready ??= createTable(q, table)
+    (ready ??= create()
       // שתי בקשות ראשונות יחד יכולות להתנגש ביצירת הטבלה, אז מנסים פעם נוספת
-      .catch(() => createTable(q, table))
+      .catch(create)
       .catch((e) => {
         ready = null
         throw e
@@ -169,12 +177,12 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       at: new Date(r.at).toISOString(),
     }))
 
-  async function read(p: CarLogRequest['params']): Promise<Reply> {
+  async function read(p: CarLogRequest['params'], who: Access): Promise<Reply> {
     if (p.all !== undefined) {
       if (!/^\d{1,15}$/.test(p.all)) return { status: 400, body: { error: 'בקשה לא תקינה' } }
       const rows = await history(Number(p.all), PAGE)
       const next = rows.length === PAGE ? rows[PAGE - 1].seq : null
-      return { status: 200, body: { test: opts.test, rows, next, ...(p.all === '0' && { photos: await photoList() }) } }
+      return { status: 200, body: { test: opts.test, rows, next, ...(p.all === '0' && { photos: await photoList(), people: await team.people() }) } }
     }
     if (p.xlsx) {
       const { buildCarLog } = await import('../src/carlog/excel.js')
@@ -199,8 +207,8 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     const [r] = await q(`select coalesce(max(seq), 0) as last, count(*) as n, (select max(at) from ${table}_backups) as backup from ${table}`)
     const backup = r.backup ? new Date(r.backup as string).toISOString() : null
     const rev = `${r.last}-${r.n}`
-    if (p.since === rev) return { status: 200, body: { rev, test: opts.test, backup } }
-    return { status: 200, body: { rev, test: opts.test, backup, entries: await latest() } }
+    const common = { rev, test: opts.test, backup, ...(await team.view(who)) }
+    return { status: 200, body: p.since === rev ? common : { ...common, entries: await latest() } }
   }
 
   /** תקלה בשליחה אף פעם לא מפילה את שמירת הדיווח */
@@ -217,6 +225,18 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     return sent.filter(Boolean).length
   }
 
+  /** התראה לאנשים מסוימים בלבד */
+  async function tell(people: string[], payload: object) {
+    const ids = [...new Set(people)]
+    if (!opts.push || !ids.length) return
+    try {
+      const subs = await q(`select endpoint, p256dh, auth from ${table}_push where person in (${ids.map((_, i) => `$${i + 1}`).join(', ')})`, ids)
+      await deliver(subs as unknown as PushSub[], payload)
+    } catch (e) {
+      console.error('car-log push failed', e instanceof Error ? e.message : 'unknown')
+    }
+  }
+
   async function notify(entry: Entry, prev: Data | null, all: Entry[]) {
     // בשיפור הכותרת היא מה ששופר, אז מוסיפים באיזה רכיב. בתקלה שמחכה, לאיזה חלק.
     const about = all.filter((e) => (entry.data.part ?? entry.data.waitFor)?.includes(e.id)).map((e) => e.data.title).join(', ')
@@ -229,7 +249,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     }
   }
 
-  async function writePush(b: { push?: unknown; sub?: unknown; by?: unknown }): Promise<Reply> {
+  async function writePush(b: { push?: unknown; sub?: unknown; by?: unknown }, who: Access): Promise<Reply> {
     const sub = readSub(b.sub)
     const by = typeof b.by === 'string' ? b.by.trim() : ''
     if (!opts.push) return { status: 503, body: { error: t.push.off } }
@@ -242,9 +262,9 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       const [n] = await q(`select count(*) as n from ${table}_push where endpoint <> $1`, [sub.endpoint])
       if (Number(n.n) >= MAX_DEVICES) return { status: 507, body: { error: t.push.fullUp } }
       await q(
-        `insert into ${table}_push (endpoint, p256dh, auth, by_name) values ($1, $2, $3, $4)
-         on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, by_name = excluded.by_name`,
-        [sub.endpoint, sub.p256dh, sub.auth, by],
+        `insert into ${table}_push (endpoint, p256dh, auth, by_name, person) values ($1, $2, $3, $4, $5)
+         on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, by_name = excluded.by_name, person = excluded.person`,
+        [sub.endpoint, sub.p256dh, sub.auth, by, who.actor?.id ?? null],
       )
       return { status: 200, body: {} }
     }
@@ -279,9 +299,14 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     return { status: 200, body: {} }
   }
 
-  async function write(body: unknown): Promise<Reply> {
+  async function write(raw: unknown, who: Access): Promise<Reply> {
+    const { actor } = who
+    // מי שנכנס עם קוד: השם נקבע בשרת, ולא לפי מה שהטלפון שלח
+    const body = actor && raw && typeof raw === 'object' ? { ...raw, by: actor.name } : raw
+    if (body && typeof body === 'object' && 'team' in body) return team.write(body.team, who)
+    if (!actor && body && typeof body === 'object' && 'by' in body && (await team.taken(body.by))) return { status: 403, body: { error: t.team.taken } }
     if (body && typeof body === 'object' && 'photo' in body) return writePhoto(body)
-    if (body && typeof body === 'object' && 'push' in body) return writePush(body)
+    if (body && typeof body === 'object' && 'push' in body) return writePush(body, who)
     if (body && typeof body === 'object' && 'backup' in body) {
       const { last, photos } = (body.backup ?? {}) as { last?: unknown; photos?: unknown }
       if (![last, photos].every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) return { status: 400, body: { error: 'בקשה לא תקינה' } }
@@ -308,7 +333,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     if (by.length < 2 || by.length > MAX_NAME) return { status: 400, body: { error: 'חסר שם המדווח' } }
 
     const base = b.base as number
-    const next = normalize(b.kind, b.data as Record<string, unknown>)
+    let next = normalize(b.kind, b.data as Record<string, unknown>)
     const settle = async (): Promise<Reply> => {
       const [now] = await latest(b.id as string)
       if (!now) return { status: 404, body: { error: 'הרשומה לא נמצאה' } }
@@ -318,12 +343,23 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     }
 
     const [current] = await latest(b.id)
+    if (b.kind === 'task') {
+      // השם נלקח מרשימת הצוות. משימה של מי שעזב נשארת עם השם שהיה.
+      delete next.toName
+      const to = next.to && (next.to === current?.data.to ? current.data.toName : await team.assignee(next.to, actor))
+      if (next.to && !to) return { status: 400, body: { error: t.team.badAssignee, errors: [{ field: 'to', text: t.team.badAssignee }] } }
+      if (to) next.toName = to
+    }
+    next = signed(b.kind, current?.data ?? null, next, actor)
     if ((current?.version ?? 0) !== base) return settle()
     if (current && current.kind !== b.kind) return { status: 400, body: { error: 'אי אפשר לשנות סוג של רשומה' } }
 
-    const errors = check(b.kind, (current?.data as Data) ?? null, next, !current || isCommon(b.kind) || sameName(current.createdBy, by))
+    // שיפור רכיב שייך לתחום של הרכיב, ולכן צריך לראות את שאר הספר
+    const all = actor || ['trip', 'change', 'part', 'task'].includes(b.kind) || next.used || next.waitFor ? await latest() : []
+    const barred = allowed(b.kind, current ?? null, next, actor, all)
+    if (barred.length) return { status: 403, body: { error: barred[0].text, errors: barred } }
+    const errors = check(b.kind, (current?.data as Data) ?? null, next, !!actor || !current || isCommon(b.kind) || sameName(current.createdBy, by))
     if (errors.length) return { status: 400, body: { error: 'חסרים פרטים', errors } }
-    const all = ['trip', 'change', 'part'].includes(b.kind) || next.used || next.waitFor ? await latest() : []
     const bad = checkParts(b.kind, b.id, (current?.data as Data) ?? null, next, all)
     if (bad.length) return { status: 400, body: { error: 'צריך לבדוק את הרכיבים', errors: bad } }
     if (b.kind === 'trip' && !current && !next.before && carState(all).state === 'blocked') {
@@ -353,14 +389,32 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       throw e
     }
     const [entry] = await latest(b.id)
-    await notify(entry, (current?.data as Data) ?? null, all)
+    if (entry.kind === 'task') await team.taskNews(entry, (current?.data as Data) ?? null, actor)
+    else await notify(entry, (current?.data as Data) ?? null, all)
     return { status: 200, body: { entry } }
   }
 
   return async (req: CarLogRequest): Promise<Reply> => {
-    if (!sameKey(req.key, opts.key)) return { status: 401, body: { error: 'הקישור לא תקף' } }
+    // כניסה עם קוד ותזכורת יומית לא צריכות קישור. שתיהן מוגנות בתוך createTeam.
+    if (req.method === 'POST' && req.body && typeof req.body === 'object' && 'login' in req.body) {
+      await setup()
+      return team.login(req.body.login)
+    }
+    if (req.method === 'GET' && req.params.remind) {
+      await setup()
+      return team.remind()
+    }
+    const shared = sameKey(req.key, opts.key)
+    if (!shared && !/^[pb]_[\w-]{43}$/.test(req.key)) return { status: 401, body: { error: 'הקישור לא תקף' } }
     if (req.method !== 'GET' && req.method !== 'POST') return { status: 405, body: { error: 'פעולה לא מוכרת' } }
     await setup()
-    return req.method === 'GET' ? read(req.params) : write(req.body)
+    const who = shared ? ((await team.locked()) ? null : GUEST) : await team.enter(req.key)
+    if (!who) return { status: 401, body: { error: 'הקישור לא תקף' } }
+    if (who.backup) {
+      // קישור הגיבוי קורא הכל, ולא רושם כלום מלבד מתי נשמר גיבוי
+      const ok = req.method === 'GET' ? req.params.all !== undefined || req.params.xlsx || req.params.photo : !!req.body && typeof req.body === 'object' && 'backup' in req.body
+      if (!ok) return { status: 403, body: { error: t.team.backupOnly } }
+    }
+    return req.method === 'GET' ? read(req.params, who) : write(req.body, who)
   }
 }

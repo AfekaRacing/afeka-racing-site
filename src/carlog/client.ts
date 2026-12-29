@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { carLog as t } from '../data/carLog'
+import type { Actor, Dept, Person, Role } from './team'
 import type { Data, Entry, FieldError, Kind, LogRow, PhotoRow, Version } from './model'
 
 const POLL = 15_000
@@ -29,7 +30,8 @@ const store = (k: string, v: string) => {
 export function linkKey() {
   const k = new URLSearchParams(window.location.hash.slice(1)).get('k')
   // מפתח תקין הוא אותיות באנגלית, ספרות, מקף וקו תחתון. כל דבר אחר הוא קישור שהשתבש.
-  if (!k || !/^[\w-]+$/.test(k)) return read(KEY)
+  // מי שכבר נכנס עם קוד אישי לא חוזר לקישור המשותף בטעות
+  if (!k || !/^[\w-]+$/.test(k) || (read(KEY).startsWith('p_') && !k.startsWith('p_'))) return read(KEY)
   store(KEY, k)
   return k
 }
@@ -42,6 +44,7 @@ export function keyFrom(text: string) {
 /** הדיווח שהתראה פתחה */
 export const linkEntry = () => new URLSearchParams(window.location.hash.slice(1)).get('e') ?? ''
 
+export const saveKey = (k: string) => store(KEY, k)
 export const loadName = () => read(NAME)
 export const saveName = (n: string) => store(NAME, n)
 
@@ -71,6 +74,13 @@ type Json = {
   rows?: LogRow[]
   photos?: PhotoRow[]
   next?: number | null
+  me?: Actor | null
+  people?: Person[]
+  setup?: boolean
+  locked?: boolean
+  token?: string
+  code?: string
+  backupKey?: string
 }
 async function request(key: string, query = '', body?: unknown, timeout = 20_000): Promise<{ status: number; json: Json }> {
   const r = await fetch(`/api/car-log${query}`, {
@@ -80,6 +90,23 @@ async function request(key: string, query = '', body?: unknown, timeout = 20_000
     signal: AbortSignal.timeout(timeout),
   })
   return { status: r.status, json: await r.json() }
+}
+
+export type TeamAction =
+  | { act: 'first'; name: string }
+  | { act: 'add'; name: string; depts: Dept[]; role: Role }
+  | { act: 'edit'; id: string; depts: Dept[]; role: Role }
+  | { act: 'code' | 'leave'; id: string }
+  | { act: 'lock' | 'unlock' | 'logout' }
+
+/** כניסה עם קוד: לא צריך קישור */
+export async function login(code: string): Promise<{ token?: string; error?: string }> {
+  try {
+    const { json } = await request('', '', { login: code })
+    return { token: json.token, error: json.error }
+  } catch {
+    return { error: t.team.error }
+  }
 }
 
 export type SaveInput = { id: string; base: number; kind: Kind; data: Data; by: string }
@@ -95,6 +122,10 @@ export function useCarLog(key: string) {
   const [test, setTest] = useState(false)
   const [error, setError] = useState('')
   const [backup, setBackup] = useState<string | null>(null)
+  const [me, setMe] = useState<Actor | null>(null)
+  const [people, setPeople] = useState<Person[]>([])
+  const [setup, setSetup] = useState(false)
+  const [locked, setLocked] = useState(false)
   const [syncedAt, setSyncedAt] = useState<Date | null>(null)
   const [live, setLive] = useState<'on' | 'offline' | 'paused'>('on')
   const rev = useRef('')
@@ -112,6 +143,10 @@ export function useCarLog(key: string) {
       rev.current = json.rev ?? ''
       setTest(!!json.test)
       setBackup(json.backup ?? null)
+      setMe(json.me ?? null)
+      setPeople(json.people ?? [])
+      setSetup(!!json.setup)
+      setLocked(!!json.locked)
       setSyncedAt(new Date())
       setLive('on')
       setPhase('ready')
@@ -169,6 +204,21 @@ export function useCarLog(key: string) {
       const { status, json } = await request(key, `?entry=${id}`)
       if (status !== 200 || !json.versions) throw new Error('history')
       return json.versions
+    },
+    [key],
+  )
+
+  const team = useCallback(
+    async (action: TeamAction): Promise<Json> => {
+      try {
+        const { status, json } = await request(key, '', { team: action })
+        if (status !== 200) return { error: json.error ?? t.team.error }
+        if (json.people) setPeople(json.people)
+        if (json.locked !== undefined) setLocked(json.locked)
+        return json
+      } catch {
+        return { error: t.team.error }
+      }
     },
     [key],
   )
@@ -233,6 +283,6 @@ export function useCarLog(key: string) {
     [key],
   )
 
-  return { phase, entries, backup, everything, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
+  return { me, people, setup, locked, team, phase, entries, backup, everything, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
 }
 export type CarLogApi = ReturnType<typeof useCarLog>

@@ -11,6 +11,7 @@ export const carLogExcel = {
     spares: 'חלקי חילוף',
     card: 'פרטי הרכב',
     notes: 'הערות',
+    tasks: 'משימות',
     history: 'כל העדכונים',
     photos: 'תמונות',
   },
@@ -38,6 +39,7 @@ export const carLogExcel = {
     out: 'יצא', in: 'נכנס', part: 'רכיב ששופר', version: 'גרסה', why: 'למה', before: 'לפני', after: 'אחרי', revert: 'איך מחזירים',
     slot: 'סוג', wheel: 'גלגל', hours: 'שעות נסיעה', kmBefore: 'ק"מ לפני הרישום', since: 'הותקן או ירד', serial: 'מספר סידורי', happened: 'מה קרה', change: 'השינוי',
     sku: 'מק"ט או מידה', stock: 'במלאי עכשיו', min: 'מינימום', need: 'חסר עד המינימום', usedTotal: 'שימשו עד היום', place: 'מקום', supplier: 'ספק', link: 'קישור',
+    due: 'תאריך יעד', needs: 'מה חסר', fault: 'התקלה הקשורה',
     group: 'קבוצה', field: 'שדה', value: 'ערך', n: 'גרסה מס\'', from: 'היה', to: 'נשמר', file: 'שם הקובץ', picture: 'תמונה',
   },
 }

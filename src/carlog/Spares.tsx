@@ -155,7 +155,7 @@ function Stepper({ label, value, onChange }: { label: string; value: string; onC
 }
 
 /** הכמות במלאי, עדכון שלה, ולאן החלקים הלכו */
-export function SpareStock({ api, by, id, onOpen }: { api: CarLogApi; by: string; id: string; onOpen: (id: string) => void }) {
+export function SpareStock({ api, by, id, onOpen, may }: { api: CarLogApi; by: string; id: string; onOpen: (id: string) => void; may: boolean }) {
   const [to, setTo] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [busy, setBusy] = useState(false)
@@ -199,10 +199,14 @@ export function SpareStock({ api, by, id, onOpen }: { api: CarLogApi; by: string
         {s.qty === null ? t.spares.unknown : <><bdi dir="ltr">{s.qty}</bdi> {t.spares.qty}</>} {tag && <span className={`cl-tag cl-tag--${tag.cls}`}>{tag.text}</span>}
       </p>
       {s.qty !== null && s.qty < 0 && <p className="cl-error">{t.spares.negative}</p>}
-      <p>
-        <strong>{t.spares.set}</strong>
-      </p>
-      <Stepper label={t.spares.set} value={value} onChange={setTo} />
+      {may && (
+        <>
+          <p>
+            <strong>{t.spares.set}</strong>
+          </p>
+          <Stepper label={t.spares.set} value={value} onChange={setTo} />
+        </>
+      )}
       {changed && (
         <>
           <div className="cl-field">

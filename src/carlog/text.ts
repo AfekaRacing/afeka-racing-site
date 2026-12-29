@@ -26,7 +26,7 @@ export const showValue = (entries: Entry[], kind: Kind, f: string, v: string | u
   if (!v) return t.ui.empty
   if (f === 'status') return t.status[v] ?? v
   if (f === 'photos') return String(v.split(',').length)
-  if (f === 'date') return v.split('-').reverse().join('.')
+  if (f === 'date' || f === 'due') return v.split('-').reverse().join('.')
   if (f === 'used') return usedText(entries, { used: v })
   const def = allFields(kind).find((x) => x.id === f)
   if (def?.type === 'parts' || def?.type === 'waitFor') return names(entries, v)

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { AllParts, CarCard, EntryDetails, NewReport, PartRow, Stamp } from '../carlog/Sheet'
 import { AllSpares, CarSpares, ShoppingList } from '../carlog/Spares'
+import { deptLabel, JoinCard, LoginForm, Team } from '../carlog/People'
+import { AllTasks, CarTasks } from '../carlog/Tasks'
 import { Files } from '../carlog/Files'
 import { faceOf, kmText, when } from '../carlog/text'
-import { keyFrom, linkEntry, linkKey, loadName, saveName, useCarLog } from '../carlog/client'
+import { keyFrom, linkEntry, linkKey, loadName, saveKey, saveName, useCarLog } from '../carlog/client'
 import { isIOS, Notifications } from '../carlog/push'
 import { carState, isActive, isCommon, MAX_NAME, odometer, partsOf, photosOf, tripKm, WHEELS, type Data, type Entry, type Kind } from '../carlog/model'
 import { carLog as t } from '../data/carLog'
@@ -14,6 +16,10 @@ const clock = (d: Date) => d.toLocaleTimeString('he-IL', { hour: '2-digit', minu
 export default function CarLog() {
   const [key, setKey] = useState(linkKey)
   const [name, setName] = useState(loadName)
+  const enter = (token: string) => {
+    saveKey(token)
+    setKey(token)
+  }
 
   useEffect(() => {
     const title = document.title
@@ -40,18 +46,22 @@ export default function CarLog() {
           <h1>{t.title}</h1>
           <p>{t.car}</p>
         </header>
-        {!key ? <Closed text={t.gate.noKey} /> : <Log key={key} linkKey={key} name={name} setName={setName} />}
+        {!key ? <Closed text={t.gate.noKey} onKey={enter} /> : <Log key={key} linkKey={key} name={name} setName={setName} onKey={enter} />}
       </div>
     </div>
   )
 }
 
-function Closed({ text }: { text: string }) {
+function Closed({ text, onKey }: { text: string; onKey: (token: string) => void }) {
   return (
     <div className="cl-card">
-      <h2>{t.gate.noKeyTitle}</h2>
-      <p>{text}</p>
-      <PasteLink />
+      <h2>{t.team.login.title}</h2>
+      <LoginForm onKey={onKey} />
+      <details className="cl-info">
+        <summary>{t.gate.paste}</summary>
+        <p>{text}</p>
+        <PasteLink />
+      </details>
     </div>
   )
 }
@@ -110,8 +120,12 @@ function NameGate({ onName }: { onName: (n: string) => void }) {
   )
 }
 
-function Log({ linkKey, name, setName }: { linkKey: string; name: string; setName: (n: string) => void }) {
+function Log({ linkKey, name: typed, setName, onKey }: { linkKey: string; name: string; setName: (n: string) => void; onKey: (token: string) => void }) {
   const api = useCarLog(linkKey)
+  const { me } = api
+  const name = me?.name ?? typed
+  const [team, setTeam] = useState(false)
+  const [allTasks, setAllTasks] = useState(false)
   const [adding, setAdding] = useState<{ kind: Kind; data?: Data } | 'any' | null>(null)
   const [allParts, setAllParts] = useState(false)
   const [card, setCard] = useState(false)
@@ -148,7 +162,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
     setName(n)
   }
 
-  if (api.phase === 'denied') return <Closed text={t.gate.denied} />
+  if (api.phase === 'denied') return <Closed text={t.gate.denied} onKey={onKey} />
   if (api.phase === 'loading') {
     return (
       <p className="cl-card" role="status">
@@ -170,7 +184,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
   if (!name) return <NameGate onName={pickName} />
 
   const open = api.entries.find((e) => e.id === openId)
-  const list = api.entries.filter((e) => !isCommon(e.kind) && (filter === 'all' || e.kind === filter)).sort((a, b) => b.at.localeCompare(a.at))
+  const list = api.entries.filter((e) => !isCommon(e.kind) && e.kind !== 'task' && (filter === 'all' || e.kind === filter)).sort((a, b) => b.at.localeCompare(a.at))
 
   return (
     <>
@@ -182,6 +196,17 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
       )}
 
       <CarStatus entries={api.entries} onOpen={setOpenId} />
+      {me && (
+        <p className="cl-hello">
+          <span>
+            <strong>{me.name}</strong> · {[t.team.roles[me.role], ...me.depts.map(deptLabel)].join(' · ')}
+          </span>
+          <button type="button" className="cl-link" onClick={() => setTeam(true)}>
+            {t.team.people.open}
+          </button>
+        </p>
+      )}
+      {me && <CarTasks api={api} onOpen={setOpenId} onAdd={() => setAdding({ kind: 'task' })} onAll={() => setAllTasks(true)} />}
       <Notifications api={api} by={name} />
       <CarKm entries={api.entries} onTrip={() => setAdding({ kind: 'trip' })} onCard={() => setCard(true)} />
       <CarParts
@@ -225,6 +250,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
         </ul>
       </section>
 
+      {!me && <JoinCard api={api} name={name} onKey={onKey} />}
       <Files api={api} />
       <details className="cl-card cl-info">
         <summary>
@@ -247,12 +273,12 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
           ))}
         </ul>
       </details>
-      <p className="cl-me">
+      {!me && <p className="cl-me">
         {t.gate.nameTitle} <strong>{name}</strong>{' '}
         <button type="button" className="cl-link" onClick={() => pickName('')}>
           {t.ui.changeName}
         </button>
-      </p>
+      </p>}
 
       <div className="cl-fab">
         <button type="button" className="btn btn--primary" onClick={() => setAdding('any')}>
@@ -269,7 +295,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
           by={name}
           first={adding === 'any' ? undefined : adding}
           onClose={() => setAdding(null)}
-          onChangeName={() => {
+          onChangeName={me ? undefined : () => {
             setAdding(null)
             pickName('')
           }}
@@ -281,6 +307,8 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
         />
       )}
       {card && <CarCard api={api} by={name} onClose={() => setCard(false)} />}
+      {team && me && <Team api={api} onClose={() => setTeam(false)} onLogout={() => onKey('')} />}
+      {allTasks && !open && !adding && <AllTasks api={api} onOpen={setOpenId} onClose={() => setAllTasks(false)} />}
       {allParts && !open && !adding && <AllParts entries={api.entries} onOpen={setOpenId} onClose={() => setAllParts(false)} />}
       {stock === 'all' && !open && !adding && <AllSpares entries={api.entries} onOpen={setOpenId} onClose={() => setStock(null)} />}
       {stock === 'buy' && <ShoppingList entries={api.entries} onClose={() => setStock(null)} />}
@@ -292,13 +320,13 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
           entry={open}
           onClose={() => setOpenId('')}
           onOpen={setOpenId}
-          onReport={(data) => {
+          onReport={(data, kind = 'change') => {
             setOpenId('')
-            setAdding({ kind: 'change', data })
+            setAdding({ kind, data })
           }}
-          onSaved={() => {
+          onSaved={(e) => {
             setOpenId('')
-            setToast('✓ נשמר')
+            setToast(e.data.progress === 'approved' && e.data.fault ? t.team.tasks.approvedNext : '✓ נשמר')
           }}
         />
       )}

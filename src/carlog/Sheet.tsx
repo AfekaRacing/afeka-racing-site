@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { carLog as t, type FieldDef } from '../data/carLog'
 import { Gallery, photoBody, PhotoPicker, type NewPhoto } from './photos'
 import { loadDraft, saveDraft, type CarLogApi, type Draft } from './client'
+import { FaultTasks, TaskPanel } from './Tasks'
+import { allowed, mayCard, rightsOf, signed as withApproval, type Dept, type Person } from './team'
 import { SparePicker, SpareStock, UsedPicker } from './Spares'
 import { faceOf, formOf, kmText, labelOf, names, partTag, showValue, slotName, when } from './text'
 import { CARD, CARD_ID, carState, changedFields, check, checkParts, core, happened, isCommon, mergeMine, needsApproval, normalize, partsOf, photosOf, sameName, SLOTS, WHEELS, type PartView, tripKm, type CardGroup, type Data, type Entry, type FieldError, type Kind, type Version } from './model'
@@ -269,6 +271,15 @@ type EditorProps = {
   onDone: (e: Entry | null) => void
 }
 
+/** מי שאפשר לתת לו משימה: כל מי שפעיל בצוות, וקודם מי שבתחום */
+function assignees(api: CarLogApi, dept: string | undefined) {
+  const { me, people } = api
+  const inDept = (p: Person) => !!dept && p.depts.includes(dept as Dept)
+  return people
+    .filter((p) => p.active && (me?.role === 'system' || p.id === me?.id || p.depts.some((d) => me?.depts.includes(d))))
+    .sort((a, b) => Number(inDept(b)) - Number(inDept(a)) || a.name.localeCompare(b.name, 'he'))
+}
+
 function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit = t.ui.save, photos = false, append = false, onDraft, onChangeName, onDone }: EditorProps) {
   const [base, setBase] = useState(base0)
   const [data, setData] = useState(start)
@@ -276,7 +287,9 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState('')
   const [added, setAdded] = useState<NewPhoto[]>([])
-  const own = !base0 || isCommon(kind) || sameName(base0.createdBy, by)
+  const { me } = api
+  const own = !base0 || !!me || isCommon(kind) || sameName(base0.createdBy, by)
+  const mayDrop = !base0 || rightsOf(me, base0, api.entries, by).details
   const [conflict, setConflict] = useState<Entry | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
@@ -321,8 +334,11 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
   const withPhotos = (d: Data) => normalize(kind, { ...fill(d), photos: [...photosOf(d), ...added.map((p) => p.id)].join(',') })
 
   async function send(from: Entry | null, raw: Data, tries = 3) {
-    const next = withPhotos(raw)
-    const bad = check(kind, from?.data ?? null, next, own)
+    const next = withApproval(kind, from?.data ?? null, withPhotos(raw), me)
+    // השרת כותב את השם לפי הרשימה. כאן הוא רק כדי שההשוואה לא תראה הבדל.
+    if (kind === 'task' && next.to) next.toName = api.people.find((p) => p.id === next.to)?.name ?? next.toName ?? ''
+    const bad = allowed(kind, from, next, me, api.entries)
+    if (!bad.length) bad.push(...check(kind, from?.data ?? null, next, own))
     if (!bad.length) bad.push(...checkParts(kind, id, from?.data ?? null, next, api.entries))
     if (append && !next.update && !added.length && (next.used ?? '') === (from?.data.used ?? '')) bad.push({ field: 'update', text: t.ui.updateEmpty })
     setErrors(bad)
@@ -403,7 +419,9 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
   }
 
   const shown = (f: FieldDef) =>
-    f.id === 'limit'
+    kind === 'task' && f.id === 'dept'
+      ? !me || me.role === 'system' || me.depts.length > 1
+      : f.id === 'limit'
       ? data.severity === 'S2'
       : f.id === 'partOut' || f.id === 'partIn'
         ? !!data.slot && data.slot !== 'tires'
@@ -418,7 +436,15 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
           : kind !== 'trip' || !DISTANCE_FIELDS[f.id] || DISTANCE_FIELDS[f.id] === data.by
   const km = kind === 'trip' && data.by !== 'km' ? tripKm(normalize(kind, data)) : null
   const field = (f: FieldDef) =>
-    f.type === 'used' || f.type === 'waitFor' ? (
+    f.type === 'person' ? (
+      <Field
+        key={f.id}
+        f={{ ...f, type: 'select', options: assignees(api, data.dept).map((p) => ({ id: p.id, label: p.name })) }}
+        value={data[f.id] ?? ''}
+        error={errors.find((e) => e.field === f.id)?.text}
+        onChange={(v) => set(f.id, v)}
+      />
+    ) : f.type === 'used' || f.type === 'waitFor' ? (
       f.type === 'used' ? (
         <UsedPicker key={f.id} entries={api.entries} f={f} value={data.used ?? ''} error={errors.find((e) => e.field === f.id)?.text} onChange={(v) => set(f.id, v)} />
       ) : (
@@ -440,7 +466,8 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
     <Field key={f.id} f={f} value={data[f.id] ?? ''} error={errors.find((e) => e.field === f.id)?.text} onChange={(v) => set(f.id, v)} />
   )
   const known = new Set([...main, ...more].map((f) => f.id))
-  const approval = needsApproval(kind, base?.data ?? null, normalize(kind, data))
+  // מי שמחובר בשמו מאשר בעצמו, ולכן לא שואלים מי אישר
+  const approval = !me && needsApproval(kind, base?.data ?? null, normalize(kind, data))
   // שגיאה בשדה שלא מוצג בטופס הזה חייבת להופיע בכל זאת
   const loose = errors.filter((e) => !known.has(e.field) && !(approval && e.field === 'approvedBy'))
   return (
@@ -470,7 +497,7 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
           api={api}
           saved={photosOf(data).filter((p) => !added.some((a) => a.id === p))}
           added={added}
-          onDrop={own ? (p) => set('photos', photosOf(data).filter((x) => x !== p).join(',')) : undefined}
+          onDrop={mayDrop ? (p) => set('photos', photosOf(data).filter((x) => x !== p).join(',')) : undefined}
           onAdded={setAdded}
         />
       )}
@@ -501,7 +528,7 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
 }
 
 /** דיווח חדש: בוחרים סוג, כותבים משפט, שומרים */
-type NewReportProps = { api: CarLogApi; by: string; first?: { kind: Kind; data?: Data }; onClose: () => void; onChangeName: () => void; onSaved: (e: Entry) => void }
+type NewReportProps = { api: CarLogApi; by: string; first?: { kind: Kind; data?: Data }; onClose: () => void; onChangeName?: () => void; onSaved: (e: Entry) => void }
 
 const blank = (kind: Kind, data?: Data): Draft => ({ id: crypto.randomUUID(), kind, data: data ?? (kind === 'trip' ? { by: 'km' } : {}) })
 const REPORTS: { kind: Kind; data?: Data; add: string; hint: string; icon: string }[] = [
@@ -514,10 +541,14 @@ const REPORTS: { kind: Kind; data?: Data; add: string; hint: string; icon: strin
 
 export function NewReport({ api, by, first, onClose, onChangeName, onSaved }: NewReportProps) {
   // first: נפתח מכפתור של סוג מסוים. טיוטה מסוג אחר נשארת שמורה עד שכותבים משהו חדש.
+  const { me } = api
+  /** מי ששייך לתחום אחד לא צריך לבחור אותו */
+  const fresh = (kind: Kind, data?: Data) =>
+    blank(kind, me?.depts.length === 1 && (kind === 'task' || kind === 'spare' || (kind === 'change' && !data?.what)) ? { dept: me.depts[0], ...data } : data)
   const [draft, setDraft] = useState<Draft | null>(() => {
     const d = loadDraft()
-    const same = d && first && d.kind === first.kind && d.data.what === first.data?.what && !first.data?.part && !first.data?.slot
-    return first && !same ? blank(first.kind, first.data) : d
+    const same = d && first && d.kind === first.kind && d.data.what === first.data?.what && !first.data?.part && !first.data?.slot && !first.data?.fault
+    return first && !same ? fresh(first.kind, first.data) : d
   })
   const [resumed, setResumed] = useState(() => !!draft && draft.id === loadDraft()?.id)
   const reset = () => {
@@ -530,7 +561,7 @@ export function NewReport({ api, by, first, onClose, onChangeName, onSaved }: Ne
       <Sheet title={t.ui.reportTitle} onClose={onClose}>
         <div className="cl-kinds">
           {REPORTS.map((k) => (
-            <button key={k.add} type="button" className={`cl-kind cl-kind--${k.kind}`} onClick={() => setDraft(blank(k.kind, k.data))}>
+            <button key={k.add} type="button" className={`cl-kind cl-kind--${k.kind}`} onClick={() => setDraft(fresh(k.kind, k.data))}>
               <span aria-hidden="true">{k.icon}</span>
               <strong>{k.add}</strong>
               <small>{k.hint}</small>
@@ -541,7 +572,8 @@ export function NewReport({ api, by, first, onClose, onChangeName, onSaved }: Ne
     )
   }
   const form = formOf(draft.kind, draft.data)
-  const { more } = form
+  // שאר השדות של משימה מתמלאים לבד
+  const more = draft.kind === 'task' ? form.more.filter((f) => f.id === 'details') : form.more
   const blocked = draft.kind === 'trip' && carState(api.entries).state === 'blocked'
   const main = blocked ? [...t.forms.trip.main, t.beforeForm] : form.main
   return (
@@ -581,7 +613,7 @@ type DetailsProps = {
   onClose: () => void
   onSaved: (e: Entry) => void
   onOpen: (id: string) => void
-  onReport: (data: Data) => void
+  onReport: (data: Data, kind?: Kind) => void
 }
 
 export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onReport }: DetailsProps) {
@@ -594,16 +626,18 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
     setMode(m)
   }
   const active = kind === 'fault' && !data.cancelled && data.status !== 'closed'
-  const own = isCommon(kind) || sameName(entry.createdBy, by)
+  const r = rightsOf(api.me, entry, api.entries, by)
+  const back = r.treat || sameName(entry.createdBy, by)
 
   if (mode !== 'view') {
     const now = core(base.data)
     const forms = {
-      update: { title: t.ui.addUpdate, main: kind === 'fault' || kind === 'change' ? [...t.updateForm, t.used] : t.updateForm, more: [], start: now },
+      update: { title: t.ui.addUpdate, main: r.treat && (kind === 'fault' || kind === 'change') ? [...t.updateForm, t.used] : t.updateForm, more: [], start: now },
       edit: {
         title: t.ui.edit,
         ...formOf(kind, data),
         // את הכמות משנים רק במונה של המלאי, כי כאן שמור המספר לפני מה שירד בתקלות
+        ...(kind === 'task' && { more: t.forms.task.more.filter((f) => f.id === 'details') }),
         ...(kind === 'spare' && { main: t.forms.spare.main.filter((f) => f.id !== 'qty') }),
         start: now,
       },
@@ -613,8 +647,8 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
       start: { title: t.ui.start, main: [{ id: 'owner', label: 'מי מטפל?' }], more: [], start: { ...now, status: 'working', owner: now.owner ?? by } },
       reopen: {
         title: t.ui.reopen,
-        main: own ? [...t.reopenForm, ...t.forms.fault.main] : t.reopenForm,
-        more: own ? t.forms.fault.more : [],
+        main: r.details ? [...t.reopenForm, ...t.forms.fault.main] : t.reopenForm,
+        more: r.details ? t.forms.fault.more : [],
         start: { ...now, status: 'open' },
       },
     }[mode]
@@ -641,7 +675,7 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
     )
   }
 
-  const rows = Object.keys(data).filter((f) => !['title', 'cancelled', 'update', 'photos', 'what', ...(kind === 'spare' ? ['qty'] : [])].includes(f))
+  const rows = Object.keys(data).filter((f) => !['title', 'cancelled', 'update', 'photos', 'what', 'to', ...(kind === 'task' ? ['progress', 'fault'] : []), ...(kind === 'spare' ? ['qty'] : [])].includes(f))
   return (
     <Sheet title={`${faceOf(kind, data).icon} ${faceOf(kind, data).label}`} onClose={onClose}>
       <p className="cl-detail__title" dir="auto">
@@ -654,7 +688,9 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
       )}
       {kind === 'trip' && <p className="cl-sum">{kmText(tripKm(data) ?? 0)}</p>}
       {kind === 'part' && <PartLog entries={api.entries} id={entry.id} onOpen={onOpen} onReport={onReport} />}
-      {kind === 'spare' && !data.cancelled && <SpareStock api={api} by={by} id={entry.id} onOpen={onOpen} />}
+      {kind === 'spare' && !data.cancelled && <SpareStock api={api} by={by} id={entry.id} onOpen={onOpen} may={r.details} />}
+      {kind === 'task' && <TaskPanel key={`task${entry.version}`} api={api} entry={entry} onOpen={onOpen} onSaved={onSaved} />}
+      {kind === 'fault' && <FaultTasks api={api} fault={entry} onOpen={onOpen} onAdd={(d) => onReport(d, 'task')} />}
       <Gallery api={api} ids={photosOf(data)} />
       <dl className="cl-dl">
         {rows.map((f) => (
@@ -688,17 +724,17 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
       </dl>
       {!data.cancelled && (
         <div className="cl-actions">
-          {active && (
+          {active && r.close && (
             <button type="button" className="btn btn--green" onClick={() => go('close')}>
               {t.ui.closeFault}
             </button>
           )}
-          {active && data.status !== 'working' && (
+          {active && r.treat && data.status !== 'working' && (
             <button type="button" className="btn btn--ghost" onClick={() => go('start')}>
               {data.status === 'waiting' ? t.ui.arrived : t.ui.start}
             </button>
           )}
-          {active && data.status !== 'waiting' && (
+          {active && r.treat && data.status !== 'waiting' && (
             <button type="button" className="btn btn--ghost" onClick={() => go('wait')}>
               📦 {t.ui.wait}
             </button>
@@ -707,23 +743,25 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
             {t.ui.addUpdate}
           </button>
           {kind === 'fault' && data.status === 'closed' ? (
-            <button type="button" className="btn btn--ghost" onClick={() => go('reopen')}>
-              {t.ui.reopen}
-            </button>
+            back && (
+              <button type="button" className="btn btn--ghost" onClick={() => go('reopen')}>
+                {t.ui.reopen}
+              </button>
+            )
           ) : (
-            own && (
+            r.details && (
               <button type="button" className="btn btn--ghost" onClick={() => go('edit')}>
                 {t.ui.edit}
               </button>
             )
           )}
-          {own ? (
+          {r.cancel ? (
             <button type="button" className="cl-link" onClick={() => go('cancel')}>
               {t.ui.cancel}
             </button>
           ) : (
             <p className="cl-hint">
-              {t.ui.ownOnly} <bdi>{entry.createdBy}</bdi>
+              {api.me ? (r.details || r.treat ? t.ui.closeOnly : t.ui.deptOnly) : <>{t.ui.ownOnly} <bdi>{entry.createdBy}</bdi></>}
             </p>
           )}
         </div>
@@ -959,9 +997,11 @@ export function CarCard({ api, by, onClose }: { api: CarLogApi; by: string; onCl
                 )
               })}
             </dl>
-            <button type="button" className="btn btn--ghost" onClick={() => setEditing({ group: id, base: card ?? null })}>
-              {t.card.edit}: {g.label}
-            </button>
+            {mayCard(api.me, id) && (
+              <button type="button" className="btn btn--ghost" onClick={() => setEditing({ group: id, base: card ?? null })}>
+                {t.card.edit}: {g.label}
+              </button>
+            )}
           </details>
         )
       })}

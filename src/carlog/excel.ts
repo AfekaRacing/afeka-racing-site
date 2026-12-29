@@ -172,6 +172,12 @@ export function buildCarLog(rows: LogRow[], photos: PhotoRow[], opts: { now: str
   )
   table(x.sheets.notes, [[h.title, 70], ...signCols], of('note').map((e) => [e.data.title, ...sign(e)]))
 
+  table(
+    x.sheets.tasks,
+    [[h.title, 40], [h.owner, 18], [h.dept, 11], [h.status, 15], [h.due, 12], [h.needs, 34], [h.fault, 34], [h.details, 36], ...signCols],
+    of('task').map((e) => [e.data.title, e.data.toName, show(e, 'dept'), show(e, 'progress'), day(e.data.due), e.data.needs, show(e, 'fault'), e.data.details, ...sign(e)]),
+  )
+
   // כל הגרסאות: כל מה שאי פעם נשמר, שורה לכל שדה שהשתנה
   const at = new Map(rows.map((r) => [`${r.id}.${r.version}`, r]))
   const title = (id: string, d: Data) => (id === CARD_ID ? t.card.title : (d.title ?? ''))
@@ -184,7 +190,7 @@ export function buildCarLog(rows: LogRow[], photos: PhotoRow[], opts: { now: str
         const prev = at.get(`${r.id}.${r.version - 1}`)
         const lead: Cell[] = [local(r.at), r.by, faceOf(r.kind, r.data).label, title(r.id, r.data), r.version]
         const old = core(prev?.data ?? {})
-        const lines = changedFields(old, core(r.data)).map((f): Cell[] => {
+        const lines = changedFields(old, core(r.data)).filter((f) => f !== 'to').map((f): Cell[] => {
           const label = f === 'qty' ? x.counted : f === 'what' ? h.kind : labelOf(r.kind, f)
           const text = (d: Data) => (d[f] ? (f === 'what' ? faceOf(r.kind, d).label : showValue(entries, r.kind, f, d[f])) : null)
           return [...lead, label, prev ? text(old) : null, text(r.data)]

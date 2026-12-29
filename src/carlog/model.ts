@@ -1,7 +1,7 @@
 // ספר הרכב: הכללים. אותו קוד רץ בדף (כדי להראות מה חסר) ובשרת (כדי שאי אפשר יהיה לעקוף).
 
 /** card: כרטיס הרכב. רשומה אחת קבועה. part: רכיב אחד, כמו צמיג או מחשב רכב. spare: סוג של חלק חילוף במלאי. את שלושתם כל אחד מעדכן. */
-export type Kind = 'fault' | 'change' | 'trip' | 'note' | 'card' | 'part' | 'spare'
+export type Kind = 'fault' | 'change' | 'trip' | 'note' | 'card' | 'part' | 'spare' | 'task'
 export const isCommon = (k: Kind) => k === 'card' || k === 'part' || k === 'spare'
 /** כל השדות הם טקסט. שדה ריק לא נשמר בכלל. */
 export type Data = Record<string, string>
@@ -50,6 +50,8 @@ export const WHEELS = ['wheelFR', 'wheelFL', 'wheelR'] as const
 export type Wheel = (typeof WHEELS)[number]
 
 const FIELDS: Record<Kind, string[]> = {
+  // to: מזהה של אדם. toName: השם שלו בזמן השמירה, והשרת כותב אותו.
+  task: ['title', 'dept', 'to', 'toName', 'due', 'fault', 'details', 'progress', 'needs', 'update', 'photos'],
   spare: ['title', 'dept', 'sku', 'qty', 'min', 'place', 'supplier', 'link', 'details', 'update', 'photos'],
   part: ['title', 'slot', 'version', 'onCar', 'pos', 'kmBefore', 'serial', 'state', 'details', 'update', 'photos'],
   trip: ['title', 'by', 'km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'parts', 'before', 'date', 'purpose', 'drivers', 'minutes', 'socStart', 'socEnd', 'weather', 'details', 'update', 'photos'],
@@ -59,6 +61,7 @@ const FIELDS: Record<Kind, string[]> = {
   note: ['title', 'update', 'photos'],
 }
 const OPTIONS: Record<string, string[]> = {
+  progress: ['todo', 'moving', 'stuck', 'done', 'approved'],
   severity: ['S1', 'S2', 'S3'],
   status: ['open', 'working', 'waiting', 'closed'],
   dept: ['mechanical', 'electric', 'telemetry', 'shell'],
@@ -80,7 +83,7 @@ const MAX_TRIP = 5000
 const CLOSING = ['cause', 'fix', 'verified']
 
 /** מה שגם מי שלא דיווח יכול לשנות: טיפול, סגירה, עדכון ותמונות. את השאר משנה רק המדווח. */
-const SHARED = ['status', 'owner', 'waitFor', 'used', ...CLOSING, 'approvedBy', 'update', 'photos']
+export const SHARED = ['status', 'owner', 'waitFor', 'used', ...CLOSING, 'approvedBy', 'update', 'photos']
 
 const plainName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 export const sameName = (a: string, b: string) => plainName(a) === plainName(b)
@@ -193,6 +196,10 @@ export function checkParts(kind: Kind, id: string, prev: Data | null, next: Data
     return used ? [{ field: 'cancelled', text: 'הרכיב כבר נסע, הוחלף או שופר, ולכן לא מבטלים אותו. אפשר לסמן אותו כ"נפסל" בעריכה.' }] : []
   }
   if (next.cancelled) return []
+  if (kind === 'task') {
+    const changed = !!next.fault && next.fault !== prev?.fault
+    return changed && !entries.some((e) => e.id === next.fault && e.kind === 'fault') ? [{ field: 'fault', text: 'התקלה לא נמצאה' }] : []
+  }
   const parts = partsOf(entries)
   const errors: FieldError[] = []
   const there = kind === 'part' && !prev && next.pos && parts.find((p) => p.on && p.pos === next.pos && p.e.id !== id)
@@ -252,6 +259,11 @@ export function normalize(kind: Kind, raw: Record<string, unknown>): Data {
     if (d.what !== 'improve') for (const f of ['part', 'ver']) delete d[f]
   }
   if (kind === 'part' && !(d.slot === 'tires' && d.onCar)) delete d.pos
+  if (kind === 'task') {
+    d.progress ??= 'todo'
+    if (d.progress !== 'stuck') delete d.needs
+    for (const f of ['to', 'fault']) if (d[f] && !UUID.test(d[f])) delete d[f]
+  }
   for (const f of [...REFS, 'waitFor']) {
     const ids = [...new Set((d[f] ?? '').toLowerCase().split(',').filter((id) => UUID.test(id)))]
     if (ids.length) d[f] = ids.join(',')
@@ -290,6 +302,13 @@ export function check(kind: Kind, prev: Data | null, next: Data, own = true): Fi
   }
   if (photosOf(next).length > MAX_PHOTOS) errors.push({ field: 'photos', text: `אפשר לצרף עד ${MAX_PHOTOS} תמונות לדיווח` })
   if (kind !== 'card') need('title', isCommon(kind) ? 'צריך לכתוב שם, כדי שיידעו במי מדובר' : 'צריך לכתוב במשפט אחד מה קרה')
+  if (kind === 'task') {
+    need('to', 'צריך לבחור מי מקבל את המשימה')
+    need('dept', 'צריך לבחור תחום')
+    if (next.progress === 'stuck') need('needs', 'כתבו מה חסר כדי להמשיך')
+    if (next.due && !(/^\d{4}-\d\d-\d\d$/.test(next.due) && Number.isFinite(Date.parse(next.due)))) errors.push({ field: 'due', text: 'תאריך לא תקין' })
+    if (!prev && next.progress !== 'todo') errors.push({ field: 'progress', text: 'משימה חדשה מתחילה מ"עוד לא התחלתי"' })
+  }
   if (kind === 'part') need('slot', 'צריך לבחור סוג')
   if (kind === 'part' && next.slot === 'tires' && next.onCar) need('pos', 'צריך לבחור באיזה גלגל')
   if (kind === 'change' && next.what === 'swap') {
@@ -343,7 +362,7 @@ export function carState(entries: Entry[]): { state: CarState; active: Entry[] }
     .filter((e) => isActive(e.kind, e.data))
     .sort((a, b) => a.data.severity.localeCompare(b.data.severity) || b.createdAt.localeCompare(a.createdAt))
   const worst = active[0]?.data.severity
-  const state = !entries.some((e) => !isCommon(e.kind) && !e.data.cancelled) ? 'unknown' : worst === 'S1' ? 'blocked' : worst === 'S2' ? 'limited' : 'ok'
+  const state = !entries.some((e) => !isCommon(e.kind) && e.kind !== 'task' && !e.data.cancelled) ? 'unknown' : worst === 'S1' ? 'blocked' : worst === 'S2' ? 'limited' : 'ok'
   return { state, active }
 }
 
