@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AllParts, CarCard, EntryDetails, faceOf, kmText, NewReport, PartRow, Stamp, when } from '../carlog/Sheet'
 import { keyFrom, linkEntry, linkKey, loadName, saveName, useCarLog } from '../carlog/client'
 import { isIOS, Notifications } from '../carlog/push'
-import { carState, isActive, isCommon, MAX_NAME, odometer, partsOf, photosOf, tripKm, type Data, type Entry, type Kind } from '../carlog/model'
+import { carState, isActive, isCommon, MAX_NAME, odometer, partsOf, photosOf, tripKm, WHEELS, type Data, type Entry, type Kind } from '../carlog/model'
 import { carLog as t } from '../data/carLog'
 import '../styles/carlog.css'
 
@@ -178,6 +178,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
       )}
 
       <CarStatus entries={api.entries} onOpen={setOpenId} />
+      <Notifications api={api} by={name} />
       <CarKm entries={api.entries} onTrip={() => setAdding({ kind: 'trip' })} onCard={() => setCard(true)} />
       <CarParts
         entries={api.entries}
@@ -186,7 +187,6 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
         onSwap={() => setAdding({ kind: 'change', data: { what: 'swap' } })}
         onAll={() => setAllParts(true)}
       />
-      <Notifications api={api} by={name} />
 
       <section aria-labelledby="cl-timeline">
         <div className="cl-bar">
@@ -371,6 +371,12 @@ function CarParts({ entries, onOpen, onAdd, onSwap, onAll }: CarPartsProps) {
       {on.map((p) => (
         <PartRow key={p.e.id} p={p} onOpen={onOpen} />
       ))}
+      {on.some((p) => p.pos) &&
+        WHEELS.filter((w) => !on.some((p) => p.pos === w)).map((w) => (
+          <p key={w} className="cl-todo">
+            {t.parts.wheel} {t.wheels[w]}: {t.parts.wheelEmpty}
+          </p>
+        ))}
       {off.map((s) => (
         <p key={s} className="cl-todo">
           {t.slots[s]}: {t.parts.noneOn}

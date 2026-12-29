@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { carLog as t, type FieldDef } from '../data/carLog'
 import { Gallery, photoBody, PhotoPicker, type NewPhoto } from './photos'
 import { loadDraft, saveDraft, type CarLogApi, type Draft } from './client'
-import { CARD, CARD_ID, carState, changedFields, check, checkParts, core, happened, isCommon, mergeMine, needsApproval, normalize, partsOf, photosOf, sameName, SLOTS, type PartView, tripKm, type CardGroup, type Data, type Entry, type FieldError, type Kind, type Version } from './model'
+import { CARD, CARD_ID, carState, changedFields, check, checkParts, core, happened, isCommon, mergeMine, needsApproval, normalize, partsOf, photosOf, sameName, SLOTS, WHEELS, type PartView, tripKm, type CardGroup, type Data, type Entry, type FieldError, type Kind, type Version } from './model'
 
 export const when = (iso: string) =>
   new Date(iso).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -159,25 +159,29 @@ const showValue = (entries: Entry[], kind: Kind, f: string, v: string | undefine
   return def?.options?.find((o) => o.id === v)?.label ?? v
 }
 
-const partNote = (p: PartView) => [t.slots[p.e.data.slot], p.version, kmText(p.km)].filter(Boolean).join(' · ')
+const slotName = (p: PartView) => [t.slots[p.e.data.slot], p.on && p.pos && t.wheels[p.pos]].filter(Boolean).join(' ')
+const partNote = (p: PartView) => [slotName(p), p.version, kmText(p.km)].filter(Boolean).join(' · ')
 export const partTag = (p: PartView) =>
   p.on ? { text: t.parts.on, cls: 'done' } : p.e.data.state ? { text: t.parts[p.e.data.state as 'repair' | 'retired'], cls: 'S2' } : { text: t.parts.off, cls: 'off' }
 
-type PickerProps = { api: CarLogApi; by: string; f: FieldDef; slot?: string; value: string; error?: string; onChange: (v: string) => void }
+type PickerProps = { api: CarLogApi; by: string; f: FieldDef; slot?: string; now?: PartView; value: string; error?: string; onChange: (v: string) => void }
 
 /** בחירת רכיבים מהרשימה. בהחלפה אפשר גם לרשום במקום רכיב שעוד לא ברשימה. */
-function PartPicker({ api, by, f, slot, value, error, onChange }: PickerProps) {
+function PartPicker({ api, by, f, slot, now, value, error, onChange }: PickerProps) {
   const id = useId()
   const [adding, setAdding] = useState('')
   const [name, setName] = useState('')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const chosen = value ? value.split(',') : []
-  const swap = f.id === 'partOut' || f.id === 'partIn'
+  // בגלגל נכנס רק צמיג אחד
+  const wheel = !!t.wheels[f.id]
+  const swap = f.id === 'partOut' || f.id === 'partIn' || wheel
+  const pick = (x: string, on: boolean) => onChange((on ? [...(wheel ? [] : chosen), x] : chosen.filter((y) => y !== x)).join(','))
   const list = partsOf(api.entries).filter(
     (p) =>
       chosen.includes(p.e.id) ||
-      (swap ? p.e.data.slot === slot && p.on === (f.id === 'partOut') && (p.on || p.e.data.state !== 'retired') : p.on || p.e.data.state !== 'retired'),
+      (wheel ? p.e.data.slot === 'tires' && p.e.id !== now?.e.id && (p.on || p.e.data.state !== 'retired') : swap ? p.e.data.slot === slot && p.on === (f.id === 'partOut') && (p.on || p.e.data.state !== 'retired') : p.on || p.e.data.state !== 'retired'),
   )
   async function add() {
     if (busy || !name.trim()) return
@@ -187,7 +191,7 @@ function PartPicker({ api, by, f, slot, value, error, onChange }: PickerProps) {
     const r = await api.save({ id: adding, base: 0, kind: 'part', data, by })
     setBusy(false)
     if (!r.ok) return setProblem(r.offline ? t.ui.offlineEdit : (r.errors?.[0].text ?? r.error ?? t.loadError))
-    onChange([...chosen, r.entry.id].join(','))
+    pick(r.entry.id, true)
     setAdding('')
     setName('')
     setProblem('')
@@ -195,13 +199,28 @@ function PartPicker({ api, by, f, slot, value, error, onChange }: PickerProps) {
   const body = (
     <fieldset className="cl-field" data-invalid={error ? true : undefined} aria-describedby={error && `${id}e`}>
       <legend>{f.label}</legend>
-      {list.length === 0 && <p className="cl-hint">{t.parts.none}</p>}
-      {list.map((p) => (
+      {wheel && (
+        <p className="cl-hint">
+          {t.parts.wheelNow} <b dir="auto">{now?.e.data.title ?? t.parts.wheelEmpty}</b>
+        </p>
+      )}
+      {wheel && (
+        <select aria-label={f.label} aria-invalid={!!error} value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">{t.parts.wheelKeep}</option>
+          {list.map((p) => (
+            <option key={p.e.id} value={p.e.id}>
+              {p.e.data.title} · {p.on && p.pos ? t.wheels[p.pos] : partTag(p).text} · {kmText(p.km)}
+            </option>
+          ))}
+        </select>
+      )}
+      {!wheel && list.length === 0 && <p className="cl-hint">{t.parts.none}</p>}
+      {!wheel && list.map((p) => (
         <label key={p.e.id} className="cl-check">
           <input
             type="checkbox"
             checked={chosen.includes(p.e.id)}
-            onChange={(e) => onChange((e.target.checked ? [...chosen, p.e.id] : chosen.filter((x) => x !== p.e.id)).join(','))}
+            onChange={(e) => pick(p.e.id, e.target.checked)}
           />
           <span>
             <strong dir="auto">{p.e.data.title}</strong>
@@ -297,12 +316,23 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
   }, [errors])
 
   const installed = (until?: string) => partsOf(api.entries, until).filter((p) => p.on)
+  /** מי היה בגלגל לפני הרשומה הזאת */
+  const inWheel = (d: Data, w: string) =>
+    partsOf(api.entries.filter((e) => e.id !== id), d.date ? happened(d, '') : undefined).find((p) => p.on && p.pos === w)
   /** מה שהטופס ממלא לבד: הרכיבים של נסיעה חדשה, והכותרת של החלפה */
   const fill = (d: Data): Data => {
     if (kind === 'trip' && !base0 && d.parts === undefined) {
       return { ...d, parts: installed(d.date && happened(d, '')).map((p) => p.e.id).join(',') }
     }
     if (kind !== 'change' || d.what !== 'swap') return d
+    if (d.slot === 'tires') {
+      const ids = WHEELS.map((w) => d[w])
+      const rows = WHEELS.filter((w) => d[w]).map((w) => {
+        const old = inWheel(d, w)
+        return `${t.wheels[w]}: ${old && !ids.includes(old.e.id) ? `${t.parts.out} ${old.e.data.title}, ` : ''}${t.parts.in} ${names(api.entries, d[w])}`
+      })
+      return { ...d, title: `${t.slots.tires} ${rows.join('; ')}` }
+    }
     const moved = [d.partOut && `${t.parts.out} ${names(api.entries, d.partOut)}`, d.partIn && `${t.parts.in} ${names(api.entries, d.partIn)}`]
     return { ...d, title: `${t.slots[d.slot] ?? t.whats.swap.label}: ${moved.filter(Boolean).join(', ')}` }
   }
@@ -312,7 +342,7 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
     // בחרו סוג: מה שמותקן ממנו עכשיו מסומן כיוצא, ואפשר לשנות
     if (kind === 'change' && f === 'slot') {
       next.partOut = installed().filter((p) => p.e.data.slot === v).map((p) => p.e.id).join(',')
-      next.partIn = ''
+      for (const x of ['partIn', ...WHEELS]) next[x] = ''
     }
     setData(next)
     setErrors((e) => e.filter((x) => x.field !== f))
@@ -407,7 +437,11 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
     f.id === 'limit'
       ? data.severity === 'S2'
       : f.id === 'partOut' || f.id === 'partIn'
-        ? !!data.slot
+        ? !!data.slot && data.slot !== 'tires'
+        : t.wheels[f.id]
+          ? data.slot === 'tires'
+          : f.id === 'pos'
+            ? data.slot === 'tires' && !!data.onCar
         : f.id === 'parts'
           ? api.entries.some((e) => e.kind === 'part' && !e.data.cancelled)
           : kind !== 'trip' || !DISTANCE_FIELDS[f.id] || DISTANCE_FIELDS[f.id] === data.by
@@ -420,6 +454,7 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
         by={by}
         f={f}
         slot={data.slot}
+        now={t.wheels[f.id] ? inWheel(data, f.id) : undefined}
         value={fill(data)[f.id] ?? ''}
         error={errors.find((e) => e.field === f.id)?.text}
         onChange={(v) => set(f.id, v)}
@@ -704,10 +739,6 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
 function PartLog({ entries, id, onOpen, onReport }: { entries: Entry[]; id: string; onOpen: (id: string) => void; onReport: (d: Data) => void }) {
   const p = partsOf(entries).find((x) => x.e.id === id)
   if (!p) return null
-  const has = (e: Entry, f: string) => !!e.data[f]?.split(',').includes(id)
-  const log = entries
-    .filter((e) => e.kind === 'change' && !e.data.cancelled && ['partOut', 'partIn', 'part'].some((f) => has(e, f)))
-    .sort((a, b) => happened(b.data, b.createdAt).localeCompare(happened(a.data, a.createdAt)))
   const tag = partTag(p)
   return (
     <>
@@ -739,13 +770,13 @@ function PartLog({ entries, id, onOpen, onReport }: { entries: Entry[]; id: stri
         </button>
       </div>
       <h3 className="cl-sub">{t.parts.log}</h3>
-      {log.length === 0 && <p className="cl-hint">{t.parts.noLog}</p>}
+      {p.log.length === 0 && <p className="cl-hint">{t.parts.noLog}</p>}
       <ol className="cl-history">
-        {log.map((e) => (
+        {p.log.map(({ c: e, what }) => (
           <li key={e.id}>
             <button type="button" className="cl-link" onClick={() => onOpen(e.id)}>
-              {has(e, 'partIn') ? t.parts.installed : has(e, 'partOut') ? t.parts.uninstalled : t.parts.improved}
-              {e.data.ver && has(e, 'part') && `: ${e.data.ver}`}
+              {what === 'in' ? t.parts.installed : what === 'out' ? t.parts.uninstalled : t.parts.improved}
+              {e.data.ver && `: ${e.data.ver}`}
             </button>
             <p dir="auto">{e.data.title}</p>
             {e.data.why && <p dir="auto">{e.data.why}</p>}
@@ -770,7 +801,7 @@ export function PartRow({ p, onOpen }: { p: PartView; onOpen: (id: string) => vo
   return (
     <button type="button" className="cl-part" onClick={() => onOpen(p.e.id)}>
       <span>
-        <small>{t.slots[p.e.data.slot]}</small>
+        <small>{slotName(p)}</small>
         <strong dir="auto">{p.e.data.title}</strong>
         {p.version && <small dir="auto">{p.version}</small>}
         {p.since && (

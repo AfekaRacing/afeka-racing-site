@@ -364,11 +364,11 @@ describe('רכיבים, החלפות ושיפורים', () => {
   const [a, b, pi5, pi4, swap] = Array.from({ length: 5 }, () => randomUUID())
   const trip = (km: string, parts: string[]) => ({ title: 'נסיעה', by: 'km', km, parts: parts.join(',') })
 
-  it('כל סט צמיגים סופר רק את הנסיעות שלו', async () => {
-    expect((await save(a, 0, 'part', { title: 'סט א', slot: 'tires', onCar: 'yes', kmBefore: '50' })).status).toBe(200)
-    await save(b, 0, 'part', { title: 'סט ב', slot: 'tires' })
+  it('כל צמיג סופר רק את הנסיעות שלו', async () => {
+    expect((await save(a, 0, 'part', { title: 'צמיג 1', slot: 'tires', onCar: 'yes', pos: 'wheelR', kmBefore: '50' })).status).toBe(200)
+    await save(b, 0, 'part', { title: 'צמיג 2', slot: 'tires' })
     await save(randomUUID(), 0, 'trip', trip('10', [a]))
-    expect((await save(randomUUID(), 0, 'change', { title: 'x', what: 'swap', slot: 'tires', partOut: a, partIn: b })).status).toBe(200)
+    expect((await save(randomUUID(), 0, 'change', { title: 'x', what: 'swap', slot: 'tires', wheelR: b })).status).toBe(200)
     await save(randomUUID(), 0, 'trip', trip('7', [b]))
     expect([(await part(a)).km, (await part(a)).on, (await part(b)).km, (await part(b)).on]).toEqual([60, false, 7, true])
   })
@@ -387,10 +387,10 @@ describe('רכיבים, החלפות ושיפורים', () => {
 
   it('החלפה עם תאריך מהעבר נכנסת במקום הנכון בסדר', async () => {
     const c = randomUUID()
-    await save(c, 0, 'part', { title: 'סט ג', slot: 'tires' })
-    await save(randomUUID(), 0, 'change', { title: 'x', what: 'swap', slot: 'tires', partOut: a, partIn: c, date: '2026-01-05' })
-    // ההחלפה המאוחרת יותר, מ-א ל-ב, עדיין קובעת לגבי ב
-    expect((await part(b)).on).toBe(true)
+    await save(c, 0, 'part', { title: 'צמיג 3', slot: 'tires' })
+    await save(randomUUID(), 0, 'change', { title: 'x', what: 'swap', slot: 'tires', wheelR: c, date: '2026-01-05' })
+    // ההחלפה המאוחרת יותר עדיין קובעת: רק צמיג 2 בגלגל האחורי
+    expect([(await part(a)).on, (await part(b)).on, (await part(c)).on]).toEqual([false, true, false])
     expect(partsOf(await all(), '2026-01-04T00:00:00Z').find((p) => p.e.id === c)!.on).toBe(false)
     expect(partsOf(await all(), '2026-01-06T00:00:00Z').find((p) => p.e.id === c)!.on).toBe(true)
   })
@@ -403,16 +403,36 @@ describe('רכיבים, החלפות ושיפורים', () => {
 
   it('רכיב לא קיים, מסוג אחר, או חסר נדחה', async () => {
     const bad = async (d: Data) => (await save(randomUUID(), 0, 'change', { title: 'x', ...d })).body.errors?.map((e) => e.field)
-    expect(await bad({ what: 'swap', slot: 'tires', partIn: randomUUID() })).toEqual(['partIn'])
-    expect(await bad({ what: 'swap', slot: 'tires', partIn: pi4 })).toEqual(['partIn'])
-    expect(await bad({ what: 'swap', slot: 'tires' })).toEqual(['partIn'])
+    expect(await bad({ what: 'swap', slot: 'tires', wheelR: randomUUID() })).toEqual(['wheelR'])
+    expect(await bad({ what: 'swap', slot: 'tires', wheelR: pi4 })).toEqual(['wheelR'])
+    expect(await bad({ what: 'swap', slot: 'tires' })).toEqual(['wheelFR'])
+    expect(await bad({ what: 'swap', slot: 'battery' })).toEqual(['partIn'])
     expect(await bad({ what: 'improve' })).toEqual(['part'])
     expect((await save(randomUUID(), 0, 'part', { title: 'א' })).body.errors[0].field).toBe('slot')
   })
 
   it('כל אחד מעדכן רכיב, אבל רכיב שכבר נסע לא מבטלים', async () => {
-    expect((await save(a, 1, 'part', { title: 'סט א', slot: 'tires', onCar: 'yes', kmBefore: '55' }, 'בודק ב')).status).toBe(200)
-    expect((await save(a, 2, 'part', { title: 'סט א', slot: 'tires', cancelled: 'טעות' })).body.errors[0].field).toBe('cancelled')
+    expect((await save(a, 1, 'part', { title: 'צמיג 1', slot: 'tires', onCar: 'yes', pos: 'wheelR', kmBefore: '55' }, 'בודק ב')).status).toBe(200)
+    expect((await save(a, 2, 'part', { title: 'צמיג 1', slot: 'tires', cancelled: 'טעות' })).body.errors[0].field).toBe('cancelled')
+  })
+
+  it('שלושה גלגלים: החלפה באחד, והעברה בין גלגלים', async () => {
+    const [r, l, spare] = [randomUUID(), randomUUID(), randomUUID()]
+    await save(r, 0, 'part', { title: 'ימני', slot: 'tires', onCar: 'yes', pos: 'wheelFR' })
+    await save(l, 0, 'part', { title: 'שמאלי', slot: 'tires', onCar: 'yes', pos: 'wheelFL' })
+    await save(spare, 0, 'part', { title: 'ספייר', slot: 'tires' })
+    // כבר יש צמיג בגלגל הזה, ובלי גלגל אי אפשר
+    expect((await save(randomUUID(), 0, 'part', { title: 'x', slot: 'tires', onCar: 'yes', pos: 'wheelFL' })).body.errors[0].field).toBe('pos')
+    expect((await save(randomUUID(), 0, 'part', { title: 'x', slot: 'tires', onCar: 'yes' })).body.errors[0].field).toBe('pos')
+    const swapWheels = (d: Data) => save(randomUUID(), 0, 'change', { title: 'x', what: 'swap', slot: 'tires', ...d })
+    const where = async () => Promise.all([r, l, spare].map(async (x) => ((p) => (p.on ? p.pos : 'off'))(await part(x))))
+    expect((await swapWheels({ wheelFR: l, wheelFL: r })).status).toBe(200)
+    expect(await where()).toEqual(['wheelFL', 'wheelFR', 'off'])
+    await swapWheels({ wheelFR: spare })
+    expect(await where()).toEqual(['wheelFL', 'off', 'wheelFR'])
+    expect((await swapWheels({ wheelFR: spare })).body.errors[0].field).toBe('wheelFR')
+    expect((await swapWheels({ wheelFR: r, wheelR: r })).body.errors[0].field).toBe('wheelFR')
+    expect((await part(b)).pos).toBe('wheelR')
   })
 
   it('שינוי רגיל עם "איך היה לפני" נשמר', async () => {

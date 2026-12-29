@@ -42,13 +42,16 @@ const CARD_FIELDS: string[] = Object.values(CARD).flat()
 /** סוגי הרכיבים. השמות שמוצגים נמצאים ב-src/data/carLog.ts. */
 export const SLOTS = ['tires', 'pads', 'drive', 'springs', 'battery', 'bms', 'motor', 'controller', 'panels', 'mppt', 'wiring', 'computer', 'comms', 'canopy', 'other'] as const
 export type Slot = (typeof SLOTS)[number]
+/** שני גלגלים מקדימה ואחד מאחור. כל צמיג הוא רכיב נפרד, והשדה בהחלפה הוא הצמיג שנכנס לגלגל הזה. */
+export const WHEELS = ['wheelFR', 'wheelFL', 'wheelR'] as const
+export type Wheel = (typeof WHEELS)[number]
 
 const FIELDS: Record<Kind, string[]> = {
-  part: ['title', 'slot', 'version', 'onCar', 'kmBefore', 'serial', 'state', 'details', 'update', 'photos'],
+  part: ['title', 'slot', 'version', 'onCar', 'pos', 'kmBefore', 'serial', 'state', 'details', 'update', 'photos'],
   trip: ['title', 'by', 'km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'parts', 'before', 'date', 'purpose', 'drivers', 'minutes', 'socStart', 'socEnd', 'weather', 'details', 'update', 'photos'],
   card: CARD_FIELDS,
   fault: ['title', 'severity', 'limit', 'dept', 'details', 'owner', 'status', 'cause', 'fix', 'verified', 'approvedBy', 'update', 'photos'],
-  change: ['title', 'what', 'slot', 'partOut', 'partIn', 'part', 'ver', 'date', 'dept', 'why', 'before', 'after', 'revert', 'update', 'photos'],
+  change: ['title', 'what', 'slot', 'partOut', 'partIn', ...WHEELS, 'part', 'ver', 'date', 'dept', 'why', 'before', 'after', 'revert', 'update', 'photos'],
   note: ['title', 'update', 'photos'],
 }
 const OPTIONS: Record<string, string[]> = {
@@ -60,10 +63,11 @@ const OPTIONS: Record<string, string[]> = {
   slot: [...SLOTS],
   what: ['swap', 'improve'],
   onCar: ['yes'],
+  pos: [...WHEELS],
   state: ['repair', 'retired'],
 }
 /** רשימות של מזהי רכיבים */
-const REFS = ['parts', 'partOut', 'partIn', 'part']
+const REFS = ['parts', 'partOut', 'partIn', ...WHEELS, 'part']
 /** שדות של מספר בלבד */
 const NUMBERS = ['km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'minutes', 'socStart', 'socEnd', 'kmBefore']
 /** איך נמדד המרחק, ואיזה שדות צריך לכל דרך */
@@ -105,7 +109,7 @@ const idsIn = (v: string | undefined) => (v ? v.split(',') : [])
 /** מתי זה קרה באמת. תאריך שנכתב ידנית נחשב לסוף אותו יום. */
 export const happened = (d: Data, createdAt: string) => (d.date ? `${d.date}T23:59:59Z` : createdAt)
 
-export type PartView = { e: Entry; on: boolean; since: Entry | null; version?: string; km: number; trips: number; minutes: number }
+export type PartView = { e: Entry; on: boolean; since: Entry | null; pos?: string; version?: string; km: number; trips: number; minutes: number; log: { c: Entry; what: 'in' | 'out' | 'improve' }[] }
 
 /** מה מותקן, באיזו גרסה וכמה נסע כל רכיב. הכל נגזר מהרשומות, ולכן ביטול של החלפה מחזיר את המצב לבד. */
 export function partsOf(entries: Entry[], until = '9'): PartView[] {
@@ -113,33 +117,53 @@ export function partsOf(entries: Entry[], until = '9'): PartView[] {
   const changes = entries
     .filter((e) => e.kind === 'change' && e.data.what && !e.data.cancelled && happened(e.data, e.createdAt) <= until)
     .sort((a, b) => happened(a.data, a.createdAt).localeCompare(happened(b.data, b.createdAt)) || a.createdAt.localeCompare(b.createdAt))
-  return entries
+  const parts = entries
     .filter((e) => e.kind === 'part' && !e.data.cancelled)
-    .map((e) => {
-      const p: PartView = { e, on: !!e.data.onCar, since: null, version: e.data.version, km: 0, trips: 0, minutes: 0 }
-      for (const c of changes) {
-        const [gone, came] = [idsIn(c.data.partOut).includes(e.id), idsIn(c.data.partIn).includes(e.id)]
-        if (gone || came) Object.assign(p, { on: came, since: c })
-        if (c.data.ver && idsIn(c.data.part).includes(e.id)) p.version = c.data.ver
+    .map((e): PartView => ({ e, on: !!e.data.onCar, since: null, pos: e.data.pos, version: e.data.version, km: 0, trips: 0, minutes: 0, log: [] }))
+  const move = (p: PartView, c: Entry, on: boolean, pos?: string) => {
+    Object.assign(p, { on, since: c, pos })
+    p.log.unshift({ c, what: on ? 'in' : 'out' })
+  }
+  for (const c of changes) {
+    const wheels = WHEELS.filter((w) => c.data[w])
+    const moved = wheels.map((w) => c.data[w])
+    // מי שהיה בגלגל יורד, אלא אם באותה החלפה הוא עבר לגלגל אחר
+    for (const p of parts) if (p.on && wheels.includes(p.pos as Wheel) && !moved.includes(p.e.id)) move(p, c, false)
+    for (const p of parts) {
+      const w = wheels.find((x) => c.data[x] === p.e.id)
+      if (w) move(p, c, true, w)
+      if (idsIn(c.data.partOut).includes(p.e.id)) move(p, c, false)
+      if (idsIn(c.data.partIn).includes(p.e.id)) move(p, c, true)
+      if (idsIn(c.data.part).includes(p.e.id)) {
+        p.log.unshift({ c, what: 'improve' })
+        if (c.data.ver) p.version = c.data.ver
       }
+    }
+  }
+  return parts
+    .map((p) => {
+      const { e } = p
       const mine = trips.filter((x) => idsIn(x.data.parts).includes(e.id))
       p.trips = mine.length
       p.km = Math.round(mine.reduce((n, x) => n + (tripKm(x.data) ?? 0), Number(e.data.kmBefore ?? 0)) * 100) / 100
       p.minutes = mine.reduce((n, x) => n + Number(x.data.minutes ?? 0), 0)
       return p
     })
-    .sort((a, b) => SLOTS.indexOf(a.e.data.slot as Slot) - SLOTS.indexOf(b.e.data.slot as Slot) || Number(b.on) - Number(a.on) || a.e.data.title.localeCompare(b.e.data.title))
+    .sort((a, b) => SLOTS.indexOf(a.e.data.slot as Slot) - SLOTS.indexOf(b.e.data.slot as Slot) || Number(b.on) - Number(a.on) || WHEELS.indexOf(a.pos as Wheel) - WHEELS.indexOf(b.pos as Wheel) || a.e.data.title.localeCompare(b.e.data.title))
 }
 
 /** בדיקות שצריכות לראות את שאר הספר: האם הרכיבים קיימים, והאם ההחלפה אפשרית */
 export function checkParts(kind: Kind, id: string, prev: Data | null, next: Data, entries: Entry[]): FieldError[] {
   if (kind === 'part' && next.cancelled) {
-    const used = entries.some((e) => !e.data.cancelled && REFS.some((f) => idsIn(e.data[f]).includes(id)))
+    const p = partsOf(entries).find((x) => x.e.id === id)
+    const used = !!p && (p.log.length > 0 || p.trips > 0)
     return used ? [{ field: 'cancelled', text: 'הרכיב כבר נסע, הוחלף או שופר, ולכן לא מבטלים אותו. אפשר לסמן אותו כ"נפסל" בעריכה.' }] : []
   }
   if (next.cancelled) return []
   const parts = partsOf(entries)
   const errors: FieldError[] = []
+  const there = kind === 'part' && !prev && next.pos && parts.find((p) => p.on && p.pos === next.pos && p.e.id !== id)
+  if (there) errors.push({ field: 'pos', text: `בגלגל הזה כבר רשום ${there.e.data.title}. אם הוא הוחלף, רשמו "החלפת רכיב".` })
   for (const f of REFS) {
     const known = idsIn(prev?.[f])
     for (const x of idsIn(next[f])) {
@@ -153,7 +177,9 @@ export function checkParts(kind: Kind, id: string, prev: Data | null, next: Data
               ? `${p.e.data.title} כבר לא מותקן ברכב. אולי מישהו כבר רשם את ההחלפה.`
               : f === 'partIn' && p.on
                 ? `${p.e.data.title} כבר מותקן ברכב. אולי מישהו כבר רשם את ההחלפה.`
-                : ''
+                : p.on && p.pos === f
+                  ? `${p.e.data.title} כבר רשום בגלגל הזה. אולי מישהו כבר רשם את ההחלפה.`
+                  : ''
       if (text) errors.push({ field: f, text })
     }
   }
@@ -180,8 +206,10 @@ export function normalize(kind: Kind, raw: Record<string, unknown>): Data {
   if (kind === 'trip') for (const [by, fields] of Object.entries(DISTANCE)) if (by !== d.by) for (const f of fields) delete d[f]
   if (kind === 'change') {
     if (d.what !== 'swap') for (const f of ['slot', 'partOut', 'partIn']) delete d[f]
+    for (const f of d.slot === 'tires' ? ['partOut', 'partIn'] : WHEELS) delete d[f]
     if (d.what !== 'improve') for (const f of ['part', 'ver']) delete d[f]
   }
+  if (kind === 'part' && !(d.slot === 'tires' && d.onCar)) delete d.pos
   for (const f of REFS) {
     const ids = [...new Set((d[f] ?? '').toLowerCase().split(',').filter((id) => UUID.test(id)))]
     if (ids.length) d[f] = ids.join(',')
@@ -214,9 +242,14 @@ export function check(kind: Kind, prev: Data | null, next: Data, own = true): Fi
   if (photosOf(next).length > MAX_PHOTOS) errors.push({ field: 'photos', text: `אפשר לצרף עד ${MAX_PHOTOS} תמונות לדיווח` })
   if (kind !== 'card') need('title', kind === 'part' ? 'צריך לכתוב שם, כדי שיידעו במי מדובר' : 'צריך לכתוב במשפט אחד מה קרה')
   if (kind === 'part') need('slot', 'צריך לבחור סוג')
+  if (kind === 'part' && next.slot === 'tires' && next.onCar) need('pos', 'צריך לבחור באיזה גלגל')
   if (kind === 'change' && next.what === 'swap') {
     need('slot', 'צריך לבחור מה החלפתם')
-    if (next.slot && !next.partOut) need('partIn', 'צריך לבחור מה יצא או מה נכנס')
+    const wheels = WHEELS.map((w) => next[w]).filter(Boolean)
+    if (next.slot === 'tires') {
+      if (!wheels.length) need(WHEELS[0], 'צריך לבחור צמיג לגלגל אחד לפחות')
+      if (new Set(wheels).size < wheels.length || wheels.some((x) => x.includes(','))) errors.push({ field: WHEELS[0], text: 'צמיג אחד יכול להיות רק בגלגל אחד' })
+    } else if (next.slot && !next.partOut) need('partIn', 'צריך לבחור מה יצא או מה נכנס')
     if (idsIn(next.partIn).some((id) => idsIn(next.partOut).includes(id))) errors.push({ field: 'partIn', text: 'אותו רכיב מסומן גם כיצא וגם כנכנס' })
   }
   if (kind === 'change' && next.what === 'improve') need('part', 'צריך לבחור איזה רכיב שופר')

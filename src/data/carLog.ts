@@ -1,5 +1,5 @@
 // כל הטקסטים של ספר הרכב. לא כותבים כאן שמות של אנשים: הריפו ציבורי.
-import type { CardGroup, CarState, Kind, Slot } from '../carlog/model.js'
+import type { CardGroup, CarState, Kind, Slot, Wheel } from '../carlog/model.js'
 
 export type FieldDef = {
   id: string
@@ -26,7 +26,7 @@ const dept: FieldDef = {
 
 /** סוגי הרכיבים. הרכיבים עצמם נרשמים בספר, ולא כאן. */
 const slots: Record<Slot, string> = {
-  tires: 'צמיגים',
+  tires: 'צמיג',
   pads: 'רפידות',
   drive: 'הנעה',
   springs: 'קפיצים ובולמים',
@@ -42,6 +42,7 @@ const slots: Record<Slot, string> = {
   canopy: 'חופה',
   other: 'אחר',
 }
+const wheels: Record<Wheel, string> = { wheelFR: 'קדמי ימני', wheelFL: 'קדמי שמאלי', wheelR: 'אחורי' }
 const slotOptions = Object.entries(slots).map(([id, label]) => ({ id, label }))
 const changeDate: FieldDef = { id: 'date', label: 'מתי זה קרה?', type: 'date', hint: 'רק אם זה לא היה היום' }
 
@@ -151,6 +152,7 @@ export const carLog = {
     improve: { label: 'שיפור רכיב', hint: 'גרסה חדשה או תיקון', icon: '⬆️', saved: 'השיפור נרשם' },
   } as Record<string, { label: string; hint: string; icon: string; saved: string }>,
   slots: slots as Record<string, string>,
+  wheels: wheels as Record<string, string>,
 
   severity: {
     S1: { label: 'משבית', note: 'אסור לנסוע' },
@@ -234,7 +236,7 @@ export const carLog = {
     part: {
       main: [
         { id: 'slot', label: 'מה זה?', type: 'select', options: slotOptions },
-        { id: 'title', label: 'שם שכולם יזהו', hint: 'למשל: סט צמיגים א' },
+        { id: 'title', label: 'שם שכולם יזהו', hint: 'למשל: צמיג 1. כדאי לסמן את השם גם על הרכיב עצמו' },
         { id: 'version', label: 'דגם או גרסה בזמן הרישום', hint: 'גרסה חדשה רושמים אחר כך דרך "שיפור רכיב"' },
         {
           id: 'onCar',
@@ -244,6 +246,7 @@ export const carLog = {
           optional: true,
           options: [{ id: 'yes', label: 'כן, מותקן ברכב' }],
         },
+        { id: 'pos', label: 'באיזה גלגל?', type: 'choice', options: Object.entries(wheels).map(([id, label]) => ({ id, label })) },
         { id: 'kmBefore', label: 'ק"מ שכבר נסע לפני הרישום', type: 'number', hint: 'לא יודעים? השאירו ריק' },
       ],
       more: [
@@ -269,6 +272,7 @@ export const carLog = {
         { id: 'slot', label: 'מה החלפתם?', type: 'select', options: slotOptions },
         { id: 'partOut', label: 'מה יצא מהרכב?', type: 'parts' },
         { id: 'partIn', label: 'מה נכנס לרכב?', type: 'parts' },
+        ...Object.entries(wheels).map(([id, label]): FieldDef => ({ id, label: `גלגל ${label}: מה נכנס?`, type: 'parts' })),
         { id: 'why', label: 'למה?', type: 'area' },
       ],
       more: [changeDate, { id: 'revert', label: 'איך מחזירים אחורה', type: 'area' }],
@@ -290,7 +294,7 @@ export const carLog = {
   } as Record<string, { main: FieldDef[]; more: FieldDef[] }>,
   parts: {
     title: 'מה מותקן ברכב עכשיו',
-    empty: 'עוד לא נרשמו רכיבים. רשמו כל סט צמיגים, סוללה או מחשב בנפרד, ומרגע זה הספר יספור לכל אחד כמה נסע.',
+    empty: 'עוד לא נרשמו רכיבים. רשמו כל צמיג, סוללה או מחשב בנפרד, ומרגע זה הספר יספור לכל אחד כמה נסע.',
     add: '➕ רכיב חדש',
     swap: '🔄 החלפה',
     improve: '⬆️ שיפור',
@@ -298,6 +302,10 @@ export const carLog = {
     allLead: 'גם מה שלא מותקן כרגע. לחיצה על רכיב פותחת את ההיסטוריה שלו.',
     notRegistered: 'עוד לא נרשמו [להשלים]:',
     noneOn: 'לא מותקן כרגע',
+    wheelNow: 'עכשיו בגלגל:',
+    wheelEmpty: 'עוד לא נרשם צמיג [להשלים]',
+    wheelKeep: 'לא הוחלף',
+    wheel: 'גלגל',
     on: 'מותקן',
     off: 'במלאי',
     repair: 'בתיקון',
@@ -468,7 +476,7 @@ export const carLog = {
     'שום דבר לא נמחק, גם לא תמונות. עריכה יוצרת גרסה חדשה, והקודמת נשמרת עם השם והשעה.',
     'רק מי שדיווח משנה את הפרטים. כל השאר מוסיפים עדכון או תמונה, מטפלים וסוגרים תקלה.',
     'הק"מ של הרכב הוא סכום הנסיעות שנרשמו, ועוד מה שנסע לפני פתיחת הספר. נסיעה שבוטלה לא נספרת.',
-    'לכל רכיב, כמו סט צמיגים או מחשב רכב, יש רשומה משלו. כל נסיעה נספרת לרכיבים שהיו מותקנים בה, ואפשר לשנות את הבחירה בזמן הרישום.',
+    'לכל רכיב, כמו צמיג אחד או מחשב רכב, יש רשומה משלו. כל נסיעה נספרת לרכיבים שהיו מותקנים בה, ואפשר לשנות את הבחירה בזמן הרישום.',
     '"החלפת רכיב" מעדכנת לבד מה מותקן ברכב. אם מבטלים אותה, המצב חוזר לקדמותו.',
     'רכיבים ופרטי הרכב כל אחד יכול לעדכן, וכל עדכון נשמר עם השם והשעה.',
     'השעה נקבעת בשרת, ואי אפשר לשנות אותה.',
