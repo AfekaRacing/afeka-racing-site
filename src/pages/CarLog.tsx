@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AllParts, CarCard, EntryDetails, faceOf, kmText, NewReport, PartRow, Stamp, when } from '../carlog/Sheet'
+import { AllParts, CarCard, EntryDetails, NewReport, PartRow, Stamp } from '../carlog/Sheet'
+import { AllSpares, CarSpares, ShoppingList } from '../carlog/Spares'
+import { Files } from '../carlog/Files'
+import { faceOf, kmText, when } from '../carlog/text'
 import { keyFrom, linkEntry, linkKey, loadName, saveName, useCarLog } from '../carlog/client'
 import { isIOS, Notifications } from '../carlog/push'
 import { carState, isActive, isCommon, MAX_NAME, odometer, partsOf, photosOf, tripKm, WHEELS, type Data, type Entry, type Kind } from '../carlog/model'
@@ -112,6 +115,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
   const [adding, setAdding] = useState<{ kind: Kind; data?: Data } | 'any' | null>(null)
   const [allParts, setAllParts] = useState(false)
   const [card, setCard] = useState(false)
+  const [stock, setStock] = useState<'all' | 'buy' | null>(null)
   const [openId, setOpenId] = useState(linkEntry)
   const [toast, setToast] = useState('')
   const [filter, setFilter] = useState<Kind | 'all'>('all')
@@ -187,6 +191,13 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
         onSwap={() => setAdding({ kind: 'change', data: { what: 'swap' } })}
         onAll={() => setAllParts(true)}
       />
+      <CarSpares
+        entries={api.entries}
+        onOpen={setOpenId}
+        onAdd={() => setAdding({ kind: 'spare' })}
+        onAll={() => setStock('all')}
+        onBuy={() => setStock('buy')}
+      />
 
       <section aria-labelledby="cl-timeline">
         <div className="cl-bar">
@@ -214,6 +225,7 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
         </ul>
       </section>
 
+      <Files api={api} />
       <details className="cl-card cl-info">
         <summary>
           {t.missingTitle} ({t.missing.length})
@@ -270,6 +282,8 @@ function Log({ linkKey, name, setName }: { linkKey: string; name: string; setNam
       )}
       {card && <CarCard api={api} by={name} onClose={() => setCard(false)} />}
       {allParts && !open && !adding && <AllParts entries={api.entries} onOpen={setOpenId} onClose={() => setAllParts(false)} />}
+      {stock === 'all' && !open && !adding && <AllSpares entries={api.entries} onOpen={setOpenId} onClose={() => setStock(null)} />}
+      {stock === 'buy' && <ShoppingList entries={api.entries} onClose={() => setStock(null)} />}
       {open && (
         <EntryDetails
           key={open.id}

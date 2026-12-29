@@ -2,10 +2,9 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { carLog as t, type FieldDef } from '../data/carLog'
 import { Gallery, photoBody, PhotoPicker, type NewPhoto } from './photos'
 import { loadDraft, saveDraft, type CarLogApi, type Draft } from './client'
+import { SparePicker, SpareStock, UsedPicker } from './Spares'
+import { faceOf, formOf, kmText, labelOf, names, partTag, showValue, slotName, when } from './text'
 import { CARD, CARD_ID, carState, changedFields, check, checkParts, core, happened, isCommon, mergeMine, needsApproval, normalize, partsOf, photosOf, sameName, SLOTS, WHEELS, type PartView, tripKm, type CardGroup, type Data, type Entry, type FieldError, type Kind, type Version } from './model'
-
-export const when = (iso: string) =>
-  new Date(iso).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 function ago(iso: string) {
   const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
@@ -25,10 +24,8 @@ export function Stamp({ iso }: { iso: string }) {
   )
 }
 
-export const kmText = (n: number) => `${n.toLocaleString('he-IL', { maximumFractionDigits: 1 })} ${t.card.km}`
-
 /** חלון שעולה מלמטה בטלפון ובאמצע המסך במחשב */
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -134,35 +131,7 @@ function Field({ f, value, error, onChange }: { f: FieldDef; value: string; erro
   )
 }
 
-/** החלפה ושיפור הם סוגים של "שינוי ברכב", עם טופס ואייקון משלהם */
-export const faceOf = (kind: Kind, d: Data) => t.whats[d.what] ?? t.kinds[kind]
-const formOf = (kind: Kind, d: Data) => t.whatForms[d.what] ?? t.forms[kind]
-const allFields = (kind: Kind) => {
-  const forms = kind === 'change' ? [t.forms.change, ...Object.values(t.whatForms)] : [t.forms[kind]]
-  return forms.flatMap((x) => [...x.main, ...x.more])
-}
-
-const labelOf = (kind: Kind, f: string) =>
-  [...allFields(kind), ...t.closeForm, t.approvedBy, t.beforeForm].find((x) => x.id === f)?.label ??
-  (f === 'photos' ? t.photos.many : f === 'cancelled' ? t.ui.cancelReason : f === 'status' ? t.ui.statusField : f)
-
-const names = (entries: Entry[], ids: string | undefined) =>
-  (ids ? ids.split(',') : []).map((id) => entries.find((e) => e.id === id)?.data.title ?? '?').join(', ')
-
-const showValue = (entries: Entry[], kind: Kind, f: string, v: string | undefined) => {
-  if (!v) return t.ui.empty
-  if (f === 'status') return t.status[v] ?? v
-  if (f === 'photos') return String(v.split(',').length)
-  if (f === 'date') return v.split('-').reverse().join('.')
-  const def = [...allFields(kind), t.beforeForm].find((x) => x.id === f)
-  if (def?.type === 'parts') return names(entries, v)
-  return def?.options?.find((o) => o.id === v)?.label ?? v
-}
-
-const slotName = (p: PartView) => [t.slots[p.e.data.slot], p.on && p.pos && t.wheels[p.pos]].filter(Boolean).join(' ')
 const partNote = (p: PartView) => [slotName(p), p.version, kmText(p.km)].filter(Boolean).join(' · ')
-export const partTag = (p: PartView) =>
-  p.on ? { text: t.parts.on, cls: 'done' } : p.e.data.state ? { text: t.parts[p.e.data.state as 'repair' | 'retired'], cls: 'S2' } : { text: t.parts.off, cls: 'off' }
 
 type PickerProps = { api: CarLogApi; by: string; f: FieldDef; slot?: string; now?: PartView; value: string; error?: string; onChange: (v: string) => void }
 
@@ -355,7 +324,7 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
     const next = withPhotos(raw)
     const bad = check(kind, from?.data ?? null, next, own)
     if (!bad.length) bad.push(...checkParts(kind, id, from?.data ?? null, next, api.entries))
-    if (append && !next.update && !added.length) bad.push({ field: 'update', text: t.ui.updateEmpty })
+    if (append && !next.update && !added.length && (next.used ?? '') === (from?.data.used ?? '')) bad.push({ field: 'update', text: t.ui.updateEmpty })
     setErrors(bad)
     setMessage('')
     if (bad.length) return
@@ -442,12 +411,20 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
           ? data.slot === 'tires'
           : f.id === 'pos'
             ? data.slot === 'tires' && !!data.onCar
+        : f.id === 'used'
+          ? !!data.used || api.entries.some((e) => e.kind === 'spare' && !e.data.cancelled)
         : f.id === 'parts'
           ? api.entries.some((e) => e.kind === 'part' && !e.data.cancelled)
           : kind !== 'trip' || !DISTANCE_FIELDS[f.id] || DISTANCE_FIELDS[f.id] === data.by
   const km = kind === 'trip' && data.by !== 'km' ? tripKm(normalize(kind, data)) : null
   const field = (f: FieldDef) =>
-    f.type === 'parts' ? (
+    f.type === 'used' || f.type === 'waitFor' ? (
+      f.type === 'used' ? (
+        <UsedPicker key={f.id} entries={api.entries} f={f} value={data.used ?? ''} error={errors.find((e) => e.field === f.id)?.text} onChange={(v) => set(f.id, v)} />
+      ) : (
+        <SparePicker key={f.id} api={api} by={by} f={f} value={data.waitFor ?? ''} error={errors.find((e) => e.field === f.id)?.text} onChange={(v) => set(f.id, v)} />
+      )
+    ) : f.type === 'parts' ? (
       <PartPicker
         key={f.id + (data.slot ?? '')}
         api={api}
@@ -484,7 +461,7 @@ function Editor({ api, by, id, kind, base: base0, start, main, more = [], submit
       {more.length > 0 && (
         <details className="cl-more" open={more.some((f) => start[f.id]) || undefined}>
           <summary>{t.ui.more}</summary>
-          {more.map(field)}
+          {more.filter(shown).map(field)}
         </details>
       )}
       {approval && field(t.approvedBy)}
@@ -595,7 +572,7 @@ export function NewReport({ api, by, first, onClose, onChangeName, onSaved }: Ne
   )
 }
 
-type Mode = 'view' | 'update' | 'edit' | 'close' | 'cancel' | 'start' | 'reopen'
+type Mode = 'view' | 'wait' | 'update' | 'edit' | 'close' | 'cancel' | 'start' | 'reopen'
 
 type DetailsProps = {
   api: CarLogApi
@@ -622,8 +599,15 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
   if (mode !== 'view') {
     const now = core(base.data)
     const forms = {
-      update: { title: t.ui.addUpdate, main: t.updateForm, more: [], start: now },
-      edit: { title: t.ui.edit, ...formOf(kind, data), start: now },
+      update: { title: t.ui.addUpdate, main: kind === 'fault' || kind === 'change' ? [...t.updateForm, t.used] : t.updateForm, more: [], start: now },
+      edit: {
+        title: t.ui.edit,
+        ...formOf(kind, data),
+        // את הכמות משנים רק במונה של המלאי, כי כאן שמור המספר לפני מה שירד בתקלות
+        ...(kind === 'spare' && { main: t.forms.spare.main.filter((f) => f.id !== 'qty') }),
+        start: now,
+      },
+      wait: { title: t.ui.wait, main: t.waitForm, more: [], start: { ...now, status: 'waiting' } },
       close: { title: t.ui.closeFault, main: t.closeForm, more: [], start: { ...now, status: 'closed' } },
       cancel: { title: t.ui.cancel, main: t.cancelForm, more: [], start: now },
       start: { title: t.ui.start, main: [{ id: 'owner', label: 'מי מטפל?' }], more: [], start: { ...now, status: 'working', owner: now.owner ?? by } },
@@ -657,7 +641,7 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
     )
   }
 
-  const rows = Object.keys(data).filter((f) => !['title', 'cancelled', 'update', 'photos', 'what'].includes(f))
+  const rows = Object.keys(data).filter((f) => !['title', 'cancelled', 'update', 'photos', 'what', ...(kind === 'spare' ? ['qty'] : [])].includes(f))
   return (
     <Sheet title={`${faceOf(kind, data).icon} ${faceOf(kind, data).label}`} onClose={onClose}>
       <p className="cl-detail__title" dir="auto">
@@ -670,12 +654,21 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
       )}
       {kind === 'trip' && <p className="cl-sum">{kmText(tripKm(data) ?? 0)}</p>}
       {kind === 'part' && <PartLog entries={api.entries} id={entry.id} onOpen={onOpen} onReport={onReport} />}
+      {kind === 'spare' && !data.cancelled && <SpareStock api={api} by={by} id={entry.id} onOpen={onOpen} />}
       <Gallery api={api} ids={photosOf(data)} />
       <dl className="cl-dl">
         {rows.map((f) => (
           <div key={f}>
             <dt>{labelOf(kind, f)}</dt>
-            <dd dir="auto">{showValue(api.entries, kind, f, data[f])}</dd>
+            <dd dir="auto">
+              {f === 'link' && /^https?:\/\//i.test(data[f]) ? (
+                <a href={data[f]} target="_blank" rel="noopener noreferrer">
+                  {data[f]}
+                </a>
+              ) : (
+                showValue(api.entries, kind, f, data[f])
+              )}
+            </dd>
           </div>
         ))}
         <div>
@@ -700,9 +693,14 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
               {t.ui.closeFault}
             </button>
           )}
-          {active && data.status === 'open' && (
+          {active && data.status !== 'working' && (
             <button type="button" className="btn btn--ghost" onClick={() => go('start')}>
-              {t.ui.start}
+              {data.status === 'waiting' ? t.ui.arrived : t.ui.start}
+            </button>
+          )}
+          {active && data.status !== 'waiting' && (
+            <button type="button" className="btn btn--ghost" onClick={() => go('wait')}>
+              📦 {t.ui.wait}
             </button>
           )}
           <button type="button" className="btn btn--ghost" onClick={() => go('update')}>
@@ -838,6 +836,8 @@ export function AllParts({ entries, onOpen, onClose }: { entries: Entry[]; onOpe
   )
 }
 
+const signed = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n * 1000) / 1000}`
+
 function History({ api, entry }: { api: CarLogApi; entry: Entry }) {
   const [list, setList] = useState<Version[] | 'error' | null>(null)
   // נפתח לבד, כדי שהעדכונים יבלטו. הטעינה קורית כשהחלק נפתח.
@@ -870,7 +870,11 @@ function History({ api, entry }: { api: CarLogApi; entry: Entry }) {
                 )}
                 {prev ? (
                   <ul>
-                    {changedFields(core(prev.data), core(v.data)).map((f) => (
+                    {changedFields(core(prev.data), core(v.data)).map((f) => f === 'qty' && prev.data.qty !== undefined ? (
+                      <li key={f}>
+                        {t.spares.qty}: <ins dir="ltr">{signed(Number(v.data.qty ?? 0) - Number(prev.data.qty))}</ins>
+                      </li>
+                    ) : (
                       <li key={f}>
                         {labelOf(entry.kind, f)} <del dir="auto">{showValue(api.entries, entry.kind, f, prev.data[f])}</del>{' '}
                         <ins dir="auto">{showValue(api.entries, entry.kind, f, v.data[f])}</ins>

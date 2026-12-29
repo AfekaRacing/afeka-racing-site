@@ -4,7 +4,7 @@ import type { CardGroup, CarState, Kind, Slot, Wheel } from '../carlog/model.js'
 export type FieldDef = {
   id: string
   label: string
-  type?: 'text' | 'area' | 'choice' | 'number' | 'date' | 'select' | 'parts'
+  type?: 'text' | 'area' | 'choice' | 'number' | 'date' | 'select' | 'parts' | 'waitFor' | 'used'
   /** בחירה שאפשר לבטל בלחיצה שנייה */
   optional?: boolean
   hint?: string
@@ -44,6 +44,7 @@ const slots: Record<Slot, string> = {
 }
 const wheels: Record<Wheel, string> = { wheelFR: 'קדמי ימני', wheelFL: 'קדמי שמאלי', wheelR: 'אחורי' }
 const slotOptions = Object.entries(slots).map(([id, label]) => ({ id, label }))
+const used: FieldDef = { id: 'used', label: 'השתמשתם בחלקים מהמלאי?', type: 'used', hint: 'הכמות תרד מהמלאי לבד' }
 const changeDate: FieldDef = { id: 'date', label: 'מתי זה קרה?', type: 'date', hint: 'רק אם זה לא היה היום' }
 
 /** כרטיס הרכב. כאן רק שמות השדות: הערכים נשמרים במסד הנתונים, ומה שחסר מוצג כ-[להשלים]. */
@@ -143,6 +144,7 @@ export const carLog = {
     trip: { label: 'נסיעה', add: 'נסיעה', hint: 'כמה ק"מ נסע הרכב', icon: '🚗', saved: 'הנסיעה נרשמה' },
     card: { label: 'כרטיס הרכב', add: '', hint: '', icon: '📋', saved: '' },
     part: { label: 'רכיב', add: '', hint: '', icon: '🧩', saved: 'הרכיב נרשם' },
+    spare: { label: 'חלק חילוף', add: '', hint: '', icon: '📦', saved: 'החלק נרשם' },
     note: { label: 'הערה', add: 'הערה', hint: 'כל דבר אחר', icon: '📝', saved: 'ההערה נרשמה' },
   } satisfies Record<Kind, { label: string; add: string; hint: string; icon: string; saved: string }>,
 
@@ -159,7 +161,7 @@ export const carLog = {
     S2: { label: 'מגביל', note: 'נוסעים עם מגבלה' },
     S3: { label: 'מעקב', note: 'אפשר לנסוע' },
   } as Record<string, { label: string; note: string }>,
-  status: { open: 'פתוחה', working: 'בטיפול', closed: 'נסגרה' } as Record<string, string>,
+  status: { open: 'פתוחה', working: 'בטיפול', waiting: 'מחכה לחלק', closed: 'נסגרה' } as Record<string, string>,
 
   /** main: תמיד מוצג. more: מתקפל, לא חובה. */
   forms: {
@@ -187,8 +189,19 @@ export const carLog = {
         { id: 'why', label: 'למה?', type: 'area' },
         { id: 'before', label: 'איך היה לפני' },
         { id: 'after', label: 'איך עכשיו' },
+        used,
         { id: 'revert', label: 'איך מחזירים אחורה', type: 'area' },
       ],
+    },
+    spare: {
+      main: [
+        { id: 'title', label: 'שם החלק' },
+        { id: 'sku', label: 'מק"ט או מידה' },
+        { id: 'qty', label: 'כמה יש עכשיו במלאי?', type: 'number', hint: 'לא ספרתם? השאירו ריק' },
+        { id: 'min', label: 'כמות מינימום', type: 'number', hint: 'מתחת לכמות הזאת החלק נצבע אדום ונכנס לרשימת הקניות' },
+        { id: 'place', label: 'איפה זה בסדנה?', hint: 'ארגז או מדף' },
+      ],
+      more: [dept, { id: 'supplier', label: 'ספק' }, { id: 'link', label: 'קישור לקנייה' }, { id: 'details', label: 'הערה', type: 'area' }],
     },
     note: { main: [{ id: 'title', label: 'מה לרשום?', type: 'area' }], more: [] },
     trip: {
@@ -275,7 +288,7 @@ export const carLog = {
         ...Object.entries(wheels).map(([id, label]): FieldDef => ({ id, label: `גלגל ${label}: מה נכנס?`, type: 'parts' })),
         { id: 'why', label: 'למה?', type: 'area' },
       ],
-      more: [changeDate, { id: 'revert', label: 'איך מחזירים אחורה', type: 'area' }],
+      more: [used, changeDate, { id: 'revert', label: 'איך מחזירים אחורה', type: 'area' }],
     },
     improve: {
       main: [
@@ -287,11 +300,69 @@ export const carLog = {
         { id: 'why', label: 'למה?', type: 'area' },
         { id: 'before', label: 'איך היה לפני' },
         { id: 'after', label: 'איך עכשיו' },
+        used,
         changeDate,
         { id: 'revert', label: 'איך מחזירים אחורה', type: 'area' },
       ],
     },
   } as Record<string, { main: FieldDef[]; more: FieldDef[] }>,
+  spares: {
+    title: 'חלקי חילוף',
+    empty: 'המלאי עוד ריק. רשמו חלק אחד לכל שורה, עם הכמות והמקום בסדנה.',
+    fine: 'אף חלק לא מתחת למינימום שנקבע לו.',
+    kinds: (n: number) => (n === 1 ? 'סוג אחד של חלק' : `${n} סוגי חלקים`),
+    noMin: (n: number) => (n === 1 ? 'לחלק אחד אין כמות או מינימום [להשלים]' : `ל-${n} חלקים אין כמות או מינימום [להשלים]`),
+    add: '➕ חלק חדש',
+    all: 'כל המלאי',
+    qty: 'במלאי',
+    unknown: 'לא נספר [להשלים]',
+    low: 'מתחת למינימום',
+    out: 'נגמר',
+    negative: 'הכמות יצאה מתחת לאפס. ספרו מה יש ועדכנו.',
+    min: 'מינימום',
+    waiting: 'תקלה מחכה לחלק הזה:',
+    set: 'כמה יש עכשיו?',
+    less: 'להוריד אחד',
+    more: 'להוסיף אחד',
+    why: 'למה? (לא חובה)',
+    whyHint: 'למשל: קנייה, ספירה, נשבר',
+    save: 'עדכון הכמות',
+    bad: 'צריך לכתוב מספר, אפס או יותר',
+    log: 'לאן החלקים הלכו',
+    noLog: 'עוד לא נרשם שימוש בתקלה או בשינוי.',
+    dept: 'סינון לפי מחלקה',
+    noDept: 'בלי מחלקה',
+    none: 'אין חלקים במחלקה הזאת.',
+    listEmpty: 'אין עוד חלקי חילוף ברשימה.',
+    notListed: '+ חלק שלא ברשימה',
+    newName: 'שם החלק',
+    newSave: 'הוספה',
+    buy: '🛒 רשימת קניות',
+    buyTitle: 'רשימת קניות',
+    buyLead: 'חלקים מתחת למינימום, וחלקים שתקלה מחכה להם ואין במלאי.',
+    buyEmpty: 'אין כרגע מה לקנות.',
+    need: 'חסר עד המינימום:',
+    needWait: 'תקלה מחכה לחלק. כמות: [להשלים]',
+    copy: 'העתקת הרשימה',
+    share: 'שליחה',
+    copied: '✓ הרשימה הועתקה',
+    copyFailed: 'ההעתקה לא הצליחה. סמנו את הטקסט והעתיקו אותו.',
+  },
+  files: {
+    title: 'אקסל וגיבוי',
+    lead: 'קובץ אחד עם כל מה שיש בספר: תקלות, נסיעות, שינויים, רכיבים, חלקי חילוף, פרטי הרכב, כל העדכונים והתמונות.',
+    excel: '📊 הורדה לאקסל',
+    loading: 'אוסף את הנתונים…',
+    photos: (n: number, all: number) => `מוסיף תמונות: ${n} מתוך ${all}`,
+    building: 'מכין את הקובץ…',
+    done: '✓ הקובץ ירד. חפשו אותו בתיקיית ההורדות.',
+    failed: 'הקובץ לא נוצר. בדקו שיש קליטה ונסו שוב.',
+    lost: (n: number) => `הקובץ ירד, אבל ${n} תמונות לא נטענו. אפשר לנסות שוב.`,
+    private: 'הקובץ כולל שמות. לא להעביר אותו מחוץ לצוות.',
+    backup: 'גיבוי אחרון:',
+    never: 'עוד לא נשמר גיבוי שבועי.',
+    late: (d: number) => `הגיבוי השבועי לא רץ כבר ${d} ימים. צריך לבדוק את המחשב שמגבה.`,
+  },
   parts: {
     title: 'מה מותקן ברכב עכשיו',
     empty: 'עוד לא נרשמו רכיבים. רשמו כל צמיג, סוללה או מחשב בנפרד, ומרגע זה הספר יספור לכל אחד כמה נסע.',
@@ -359,6 +430,7 @@ export const carLog = {
     { id: 'cause', label: 'מה גרם לתקלה?' },
     { id: 'fix', label: 'מה תוקן?' },
     { id: 'verified', label: 'איך בדקתם שזה תוקן?' },
+    used,
   ] as FieldDef[],
   approvedBy: { id: 'approvedBy', label: 'איזה ראש צוות אישר?', hint: 'תקלה משביתה יורדת רק באישור ראש צוות' } as FieldDef,
   cancelForm: [{ id: 'cancelled', label: 'למה לבטל?', hint: 'הרשומה תישאר גלויה ומסומנת "בוטלה"' }] as FieldDef[],
@@ -376,6 +448,8 @@ export const carLog = {
       cancelled: 'דיווח בוטל',
       fixed: 'מה תוקן:',
       owner: 'מי מטפל:',
+      waiting: '📦 התקלה מחכה לחלק',
+      waitFor: 'מחכים ל:',
       photo: 'נוספה תמונה',
       by: 'עדכון:',
     },
@@ -417,6 +491,11 @@ export const carLog = {
     unsaved: 'התמונות יעלו כשתלחצו על שמירה. עד אז לא לסגור את החלון.',
   },
   updateForm: [{ id: 'update', label: 'מה התעדכן?', type: 'area' }] as FieldDef[],
+  used,
+  waitForm: [
+    { id: 'waitFor', label: 'לאיזה חלק מחכים?', type: 'waitFor' },
+    { id: 'update', label: 'עוד פרטים (לא חובה)', type: 'area' },
+  ] as FieldDef[],
   reopenForm: [{ id: 'update', label: 'מה חזר?', type: 'area' }] as FieldDef[],
 
   ui: {
@@ -440,6 +519,8 @@ export const carLog = {
     choose: 'בחרו מהרשימה',
     edit: 'עריכה',
     start: 'התחלתי לטפל',
+    wait: 'מחכה לחלק',
+    arrived: 'החלק הגיע, ממשיכים לטפל',
     closeFault: 'התקלה תוקנה',
     reopen: 'התקלה חזרה',
     cancel: 'ביטול הרשומה',
@@ -479,6 +560,8 @@ export const carLog = {
     'לכל רכיב, כמו צמיג אחד או מחשב רכב, יש רשומה משלו. כל נסיעה נספרת לרכיבים שהיו מותקנים בה, ואפשר לשנות את הבחירה בזמן הרישום.',
     '"החלפת רכיב" מעדכנת לבד מה מותקן ברכב. אם מבטלים אותה, המצב חוזר לקדמותו.',
     'רכיבים ופרטי הרכב כל אחד יכול לעדכן, וכל עדכון נשמר עם השם והשעה.',
+    'מלאי חלקי החילוף יורד לבד כשרושמים שהשתמשתם בחלק בתקלה או בשינוי. אם הרשומה בוטלה, החלק חוזר למלאי.',
+    '"הורדה לאקסל" שומרת קובץ עם כל הספר. הגיבוי השבועי שומר בנוסף קובץ מלא לשחזור ואת כל התמונות.',
     'השעה נקבעת בשרת, ואי אפשר לשנות אותה.',
     'אם שניים עורכים יחד, השני מקבל הודעה ובוחר מה לשמור.',
     'תקלה או שינוי ברכב, וגם עדכון שלהם, נשלחים כהתראה לכל טלפון שהפעיל התראות. הערות ותיקוני ניסוח לא שולחים התראה.',
@@ -491,12 +574,10 @@ export const carLog = {
   missingLead: 'זו גרסה ראשונה וקטנה. אלה הדברים מהתוכנית המלאה שעוד צריך להוסיף, לפי הסדר:',
   /** הרשימה שממנה מזכירים מה עוד חסר. כשמוסיפים משהו, מוחקים אותו מכאן. */
   missing: [
-    { title: 'גיבוי שבועי', text: 'קובץ אקסל, קובץ JSON והתמונות, פעם בשבוע' },
     { title: 'בדיקה לפני נסיעה', text: 'רשימה לכל מחלקה, עם "לא תקין" שפותח תקלה לבד' },
     { title: 'תמונות מצב של הרכב', text: 'שמירה נעולה של פרטי הרכב לפני ניסוי, והשוואה בין ניסויים' },
     { title: 'אישור DR לשינויים', text: 'שינוי שמחכה לאישור, וקישור למחשבון' },
     { title: 'מגבלות לרכיבים', text: 'סימון והתראה כשרכיב מתקרב לק"מ או לתאריך שנקבע לו' },
-    { title: 'חלקי חילוף', text: 'מלאי, מינימום, רשימת קניות ותקלה שמחכה לחלק' },
     { title: 'תחזוקה וניסוי', text: 'סוגי רשומות נוספים' },
     { title: 'סרטונים', text: 'צירוף סרטון קצר לתקלה או לשינוי' },
     { title: 'התחברות והרשאות', text: 'חשבון אפקה, ותפקידים של צופה, חבר צוות וראש צוות' },

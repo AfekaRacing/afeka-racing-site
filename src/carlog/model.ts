@@ -1,8 +1,8 @@
 // ספר הרכב: הכללים. אותו קוד רץ בדף (כדי להראות מה חסר) ובשרת (כדי שאי אפשר יהיה לעקוף).
 
-/** card: כרטיס הרכב. רשומה אחת קבועה. part: רכיב אחד, כמו סט צמיגים או מחשב רכב. את שניהם כל אחד מעדכן. */
-export type Kind = 'fault' | 'change' | 'trip' | 'note' | 'card' | 'part'
-export const isCommon = (k: Kind) => k === 'card' || k === 'part'
+/** card: כרטיס הרכב. רשומה אחת קבועה. part: רכיב אחד, כמו צמיג או מחשב רכב. spare: סוג של חלק חילוף במלאי. את שלושתם כל אחד מעדכן. */
+export type Kind = 'fault' | 'change' | 'trip' | 'note' | 'card' | 'part' | 'spare'
+export const isCommon = (k: Kind) => k === 'card' || k === 'part' || k === 'spare'
 /** כל השדות הם טקסט. שדה ריק לא נשמר בכלל. */
 export type Data = Record<string, string>
 
@@ -18,6 +18,9 @@ export type Entry = {
 }
 
 export type Version = Pick<Entry, 'version' | 'data' | 'by' | 'at'>
+/** שורה אחת במסד הנתונים: גרסה אחת של רשומה. זה מה שנכנס לגיבוי ולאקסל. */
+export type LogRow = Version & { seq: number; id: string; kind: Kind }
+export type PhotoRow = { id: string; entry: string; by: string; at: string }
 export type FieldError = { field: string; text: string }
 
 export const MAX_TEXT = 1000
@@ -47,16 +50,17 @@ export const WHEELS = ['wheelFR', 'wheelFL', 'wheelR'] as const
 export type Wheel = (typeof WHEELS)[number]
 
 const FIELDS: Record<Kind, string[]> = {
+  spare: ['title', 'dept', 'sku', 'qty', 'min', 'place', 'supplier', 'link', 'details', 'update', 'photos'],
   part: ['title', 'slot', 'version', 'onCar', 'pos', 'kmBefore', 'serial', 'state', 'details', 'update', 'photos'],
   trip: ['title', 'by', 'km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'parts', 'before', 'date', 'purpose', 'drivers', 'minutes', 'socStart', 'socEnd', 'weather', 'details', 'update', 'photos'],
   card: CARD_FIELDS,
-  fault: ['title', 'severity', 'limit', 'dept', 'details', 'owner', 'status', 'cause', 'fix', 'verified', 'approvedBy', 'update', 'photos'],
-  change: ['title', 'what', 'slot', 'partOut', 'partIn', ...WHEELS, 'part', 'ver', 'date', 'dept', 'why', 'before', 'after', 'revert', 'update', 'photos'],
+  fault: ['title', 'severity', 'limit', 'dept', 'details', 'owner', 'status', 'waitFor', 'cause', 'fix', 'verified', 'used', 'approvedBy', 'update', 'photos'],
+  change: ['title', 'what', 'slot', 'partOut', 'partIn', ...WHEELS, 'part', 'ver', 'date', 'dept', 'why', 'before', 'after', 'revert', 'used', 'update', 'photos'],
   note: ['title', 'update', 'photos'],
 }
 const OPTIONS: Record<string, string[]> = {
   severity: ['S1', 'S2', 'S3'],
-  status: ['open', 'working', 'closed'],
+  status: ['open', 'working', 'waiting', 'closed'],
   dept: ['mechanical', 'electric', 'telemetry', 'shell'],
   by: ['km', 'odo', 'laps'],
   purpose: ['test', 'training', 'demo', 'race'],
@@ -69,14 +73,14 @@ const OPTIONS: Record<string, string[]> = {
 /** רשימות של מזהי רכיבים */
 const REFS = ['parts', 'partOut', 'partIn', ...WHEELS, 'part']
 /** שדות של מספר בלבד */
-const NUMBERS = ['km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'minutes', 'socStart', 'socEnd', 'kmBefore']
+const NUMBERS = ['km', 'odoStart', 'odoEnd', 'laps', 'lapKm', 'minutes', 'socStart', 'socEnd', 'kmBefore', 'qty', 'min']
 /** איך נמדד המרחק, ואיזה שדות צריך לכל דרך */
 const DISTANCE: Record<string, string[]> = { km: ['km'], odo: ['odoStart', 'odoEnd'], laps: ['laps', 'lapKm'] }
 const MAX_TRIP = 5000
 const CLOSING = ['cause', 'fix', 'verified']
 
 /** מה שגם מי שלא דיווח יכול לשנות: טיפול, סגירה, עדכון ותמונות. את השאר משנה רק המדווח. */
-const SHARED = ['status', 'owner', ...CLOSING, 'approvedBy', 'update', 'photos']
+const SHARED = ['status', 'owner', 'waitFor', 'used', ...CLOSING, 'approvedBy', 'update', 'photos']
 
 const plainName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 export const sameName = (a: string, b: string) => plainName(a) === plainName(b)
@@ -105,7 +109,36 @@ export function odometer(entries: Entry[]) {
   return { trips, logged, before, total: Math.round((logged + Number(before ?? 0)) * 100) / 100 }
 }
 
-const idsIn = (v: string | undefined) => (v ? v.split(',') : [])
+export const idsIn = (v: string | undefined) => (v ? v.split(',') : [])
+
+const round = (n: number) => Math.round(n * 1000) / 1000
+/** חלקים מהמלאי ששימשו ברשומה. נשמר כ-"מזהה:כמות" */
+export const usedOf = (d: Data): [string, number][] => idsIn(d.used).map((x) => [x.split(':')[0], Number(x.split(':')[1])])
+
+/** qty: null כשעוד לא ספרו. used: כמה ירדו דרך תקלות ושינויים. */
+export type SpareView = { e: Entry; qty: number | null; used: number; min?: number; low: boolean; uses: { c: Entry; n: number }[]; waiting: Entry[] }
+
+/** המלאי: מה שנספר ידנית, פחות מה ששימש בתקלות ובשינויים. ביטול של רשומה מחזיר את החלק למלאי לבד. */
+export function sparesOf(entries: Entry[]): SpareView[] {
+  const live = entries.filter((e) => !e.data.cancelled)
+  return live
+    .filter((e) => e.kind === 'spare')
+    .map((e) => {
+      const uses = live.flatMap((c) => usedOf(c.data).filter(([id]) => id === e.id).map(([, n]) => ({ c, n }))).sort((a, b) => b.c.at.localeCompare(a.c.at))
+      const used = round(uses.reduce((n, u) => n + u.n, 0))
+      const qty = e.data.qty === undefined ? null : round(Number(e.data.qty) - used)
+      const min = e.data.min === undefined ? undefined : Number(e.data.min)
+      const waiting = live.filter((c) => c.data.status === 'waiting' && idsIn(c.data.waitFor).includes(e.id))
+      return { e, qty, used, min, low: qty !== null && min !== undefined && qty < min, uses, waiting }
+    })
+    .sort((a, b) => Number(b.low) - Number(a.low) || a.e.data.title.localeCompare(b.e.data.title, 'he'))
+}
+
+/** מה לקנות: כל מה שמתחת למינימום, ומה שתקלה מחכה לו ואין במלאי. need: null כשלא יודעים כמה. */
+export const toBuy = (entries: Entry[]) =>
+  sparesOf(entries)
+    .filter((s) => s.low || (s.waiting.length > 0 && !(s.qty !== null && s.qty > 0)))
+    .map((s) => ({ s, need: s.low ? round(s.min! - s.qty!) : null }))
 /** מתי זה קרה באמת. תאריך שנכתב ידנית נחשב לסוף אותו יום. */
 export const happened = (d: Data, createdAt: string) => (d.date ? `${d.date}T23:59:59Z` : createdAt)
 
@@ -183,6 +216,15 @@ export function checkParts(kind: Kind, id: string, prev: Data | null, next: Data
       if (text) errors.push({ field: f, text })
     }
   }
+  const refs: [string, string[], string[]][] = [
+    ['waitFor', idsIn(next.waitFor), idsIn(prev?.waitFor)],
+    ['used', usedOf(next).map(([x]) => x), usedOf(prev ?? {}).map(([x]) => x)],
+  ]
+  for (const [field, ids, known] of refs) {
+    if (ids.some((x) => !known.includes(x) && !entries.some((e) => e.id === x && e.kind === 'spare' && !e.data.cancelled))) {
+      errors.push({ field, text: 'חלק חילוף לא מוכר. בחרו שוב מהרשימה.' })
+    }
+  }
   return errors
 }
 
@@ -210,10 +252,16 @@ export function normalize(kind: Kind, raw: Record<string, unknown>): Data {
     if (d.what !== 'improve') for (const f of ['part', 'ver']) delete d[f]
   }
   if (kind === 'part' && !(d.slot === 'tires' && d.onCar)) delete d.pos
-  for (const f of REFS) {
+  for (const f of [...REFS, 'waitFor']) {
     const ids = [...new Set((d[f] ?? '').toLowerCase().split(',').filter((id) => UUID.test(id)))]
     if (ids.length) d[f] = ids.join(',')
     else delete d[f]
+  }
+  if (d.used) {
+    const sum = new Map<string, number>()
+    for (const [id, n] of usedOf({ used: d.used.toLowerCase() })) if (UUID.test(id) && n > 0 && n < 100_000) sum.set(id, round((sum.get(id) ?? 0) + n))
+    if (sum.size) d.used = [...sum].map(([id, n]) => `${id}:${n}`).join(',')
+    else delete d.used
   }
   const photos = [...new Set((d.photos ?? '').toLowerCase().split(',').filter((id) => UUID.test(id)))]
   if (photos.length) d.photos = photos.join(',')
@@ -221,6 +269,7 @@ export function normalize(kind: Kind, raw: Record<string, unknown>): Data {
   if (kind !== 'fault') return d
   d.status ??= 'open'
   if (d.severity !== 'S2') delete d.limit
+  if (d.status !== 'waiting') delete d.waitFor
   if (d.status !== 'closed') for (const f of CLOSING) delete d[f]
   // אישור ישן לא תקף אם התקלה שוב משביתה
   if (isBlocking(kind, d)) delete d.approvedBy
@@ -240,7 +289,7 @@ export function check(kind: Kind, prev: Data | null, next: Data, own = true): Fi
     if (foreign.length || !kept) return [{ field: 'own', text: 'רק מי שדיווח יכול לשנות את הפרטים או לבטל. אפשר להוסיף עדכון.' }]
   }
   if (photosOf(next).length > MAX_PHOTOS) errors.push({ field: 'photos', text: `אפשר לצרף עד ${MAX_PHOTOS} תמונות לדיווח` })
-  if (kind !== 'card') need('title', kind === 'part' ? 'צריך לכתוב שם, כדי שיידעו במי מדובר' : 'צריך לכתוב במשפט אחד מה קרה')
+  if (kind !== 'card') need('title', isCommon(kind) ? 'צריך לכתוב שם, כדי שיידעו במי מדובר' : 'צריך לכתוב במשפט אחד מה קרה')
   if (kind === 'part') need('slot', 'צריך לבחור סוג')
   if (kind === 'part' && next.slot === 'tires' && next.onCar) need('pos', 'צריך לבחור באיזה גלגל')
   if (kind === 'change' && next.what === 'swap') {
@@ -255,7 +304,7 @@ export function check(kind: Kind, prev: Data | null, next: Data, own = true): Fi
   if (kind === 'change' && next.what === 'improve') need('part', 'צריך לבחור איזה רכיב שופר')
   if (kind === 'trip' && next.before && next.before !== 'yes') errors.push({ field: 'before', text: 'ערך לא מוכר' })
   for (const [f, v] of Object.entries(next)) {
-    if (v.length > (REFS.includes(f) ? 2500 : MAX_TEXT)) errors.push({ field: f, text: `הטקסט ארוך מדי (עד ${MAX_TEXT} תווים)` })
+    if (v.length > ([...REFS, 'waitFor', 'used'].includes(f) ? 2500 : MAX_TEXT)) errors.push({ field: f, text: `הטקסט ארוך מדי (עד ${MAX_TEXT} תווים)` })
     if (OPTIONS[f] && !OPTIONS[f].includes(v)) errors.push({ field: f, text: 'ערך לא מוכר' })
     if (NUMBERS.includes(f) && !/^\d{1,7}(\.\d{1,3})?$/.test(v)) errors.push({ field: f, text: 'צריך לכתוב מספר בלבד' })
   }
@@ -274,6 +323,7 @@ export function check(kind: Kind, prev: Data | null, next: Data, own = true): Fi
   if (next.date && !(/^\d{4}-\d\d-\d\d$/.test(next.date) && Date.parse(next.date) <= Date.now() + 864e5)) errors.push({ field: 'date', text: 'תאריך לא תקין' })
   if (kind === 'fault') {
     need('severity', 'צריך לבחור עד כמה זה חמור')
+    if (next.status === 'waiting') need('waitFor', 'צריך לבחור לאיזה חלק מחכים')
     if (next.status === 'closed' && !next.cancelled) {
       need('cause', 'מה גרם לתקלה?')
       need('fix', 'מה תוקן?')

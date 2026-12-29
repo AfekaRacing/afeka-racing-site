@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { carLog as t } from '../data/carLog'
-import type { Data, Entry, FieldError, Kind, Version } from './model'
+import type { Data, Entry, FieldError, Kind, LogRow, PhotoRow, Version } from './model'
 
 const POLL = 15_000
 /** מסך שנשכח פתוח מפסיק לבדוק אחרי חצי שעה, כדי לא לגמור את המכסה החינמית של מסד הנתונים */
@@ -67,6 +67,10 @@ type Json = {
   error?: string
   jpeg?: string
   publicKey?: string
+  backup?: string | null
+  rows?: LogRow[]
+  photos?: PhotoRow[]
+  next?: number | null
 }
 async function request(key: string, query = '', body?: unknown, timeout = 20_000): Promise<{ status: number; json: Json }> {
   const r = await fetch(`/api/car-log${query}`, {
@@ -90,6 +94,7 @@ export function useCarLog(key: string) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [test, setTest] = useState(false)
   const [error, setError] = useState('')
+  const [backup, setBackup] = useState<string | null>(null)
   const [syncedAt, setSyncedAt] = useState<Date | null>(null)
   const [live, setLive] = useState<'on' | 'offline' | 'paused'>('on')
   const rev = useRef('')
@@ -106,6 +111,7 @@ export function useCarLog(key: string) {
       if (json.entries) setEntries(json.entries)
       rev.current = json.rev ?? ''
       setTest(!!json.test)
+      setBackup(json.backup ?? null)
       setSyncedAt(new Date())
       setLive('on')
       setPhase('ready')
@@ -199,6 +205,20 @@ export function useCarLog(key: string) {
     return json.publicKey
   }, [key])
 
+  /** כל הגרסאות של כל הרשומות, בחלקים */
+  const everything = useCallback(async () => {
+    const rows: LogRow[] = []
+    let photos: PhotoRow[] = []
+    for (let after: number | null = 0; after !== null; ) {
+      const { status, json }: Awaited<ReturnType<typeof request>> = await request(key, `?all=${after}`, undefined, 60_000)
+      if (status !== 200 || !json.rows) throw new Error('export')
+      rows.push(...json.rows)
+      if (json.photos) photos = json.photos
+      after = json.next ?? null
+    }
+    return { rows, photos }
+  }, [key])
+
   const seen = useRef(new Map<string, string>())
   const photo = useCallback(
     async (id: string) => {
@@ -213,6 +233,6 @@ export function useCarLog(key: string) {
     [key],
   )
 
-  return { phase, entries, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
+  return { phase, entries, backup, everything, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
 }
 export type CarLogApi = ReturnType<typeof useCarLog>

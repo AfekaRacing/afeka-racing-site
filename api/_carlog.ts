@@ -2,7 +2,7 @@
 // הלוגיקה של שרת ספר הרכב, בלי תלות ב-Vercel או ב-Neon, כדי שאפשר יהיה לבדוק אותה מקומית.
 // כל שמירה מוסיפה שורה. אין בקוד עדכון או מחיקה, וגם מסד הנתונים עצמו חוסם אותם.
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { CARD_ID, carState, changedFields, check, checkParts, isCommon, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
+import { CARD_ID, carState, changedFields, check, checkParts, isCommon, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry, type LogRow, type PhotoRow } from '../src/carlog/model.js'
 
 import { carLog as t } from '../src/data/carLog.js'
 
@@ -10,7 +10,7 @@ export type Query = (text: string, params?: unknown[]) => Promise<Record<string,
 export type CarLogRequest = {
   method: string
   key: string
-  params: { since?: string; entry?: string; photo?: string; push?: string }
+  params: { since?: string; entry?: string; photo?: string; push?: string; all?: string; xlsx?: string }
   body?: unknown
 }
 export type PushSub = { endpoint: string; p256dh: string; auth: string }
@@ -18,6 +18,8 @@ export type Push = { publicKey: string; send: (sub: PushSub, payload: string) =>
 type Reply = { status: number; body: unknown }
 
 const MAX_BODY = 20_000
+/** כמה שורות בכל חלק של הייצוא, כדי לא לעבור את גודל התשובה המותר ב-Vercel */
+const PAGE = 200
 /** המסלול החינמי הוא 1GB. עוצרים תמונות לפני שהמקום נגמר, כדי שתמיד יהיה מקום לדיווחים. */
 const PHOTO_SPACE = 800_000_000
 
@@ -66,6 +68,9 @@ export function message(e: Entry, prev: Data | null, about = '') {
   } else if (d.status !== prev.status && d.status === 'working') {
     title = n.working
     extra = d.owner && `${n.owner} ${d.owner}`
+  } else if (d.status !== prev.status && d.status === 'waiting') {
+    title = n.waiting
+    extra = `${n.waitFor} ${about}`
   } else if (d.limit !== prev.limit) {
     title = n.limit
     extra = d.limit
@@ -76,7 +81,7 @@ export function message(e: Entry, prev: Data | null, about = '') {
   const at = new Date(e.at).toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' })
   return {
     title,
-    body: [about.slice(0, 200), d.title.slice(0, 200), extra?.slice(0, 300), `${prev ? n.by : t.ui.reportedBy} ${e.by}, ${at}`].filter(Boolean).join('\n'),
+    body: [d.status !== 'waiting' && about.slice(0, 200), d.title.slice(0, 200), extra?.slice(0, 300), `${prev ? n.by : t.ui.reportedBy} ${e.by}, ${at}`].filter(Boolean).join('\n'),
     entry: e.id,
   }
 }
@@ -109,6 +114,12 @@ async function createTable(q: Query, table: string) {
     auth text not null,
     by_name text not null,
     at timestamptz not null default now()
+  )`)
+  // מתי נשמר גיבוי מחוץ למסד הנתונים. ככה רואים בדף אם הגיבוי הפסיק לרוץ.
+  await q(`create table if not exists ${table}_backups (
+    at timestamptz not null default now(),
+    last_seq bigint not null,
+    photos int not null
   )`)
   await q(`create or replace function ${table}_locked() returns trigger language plpgsql as
     $$ begin raise exception 'car log is append only'; end $$`)
@@ -146,7 +157,30 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       createdAt: new Date(e.createdAt).toISOString(),
     }))
 
+  /** כל הגרסאות של כל הרשומות, לפי סדר השמירה */
+  const history = async (after = 0, limit = 1_000_000) =>
+    ((await q(
+      `select seq, entry_id as id, version, kind, data, by_name as by, at from ${table} where seq > $1 order by seq limit ${limit}`,
+      [after],
+    )) as unknown as LogRow[]).map((r) => ({ ...r, seq: Number(r.seq), at: new Date(r.at).toISOString() }))
+  const photoList = async () =>
+    ((await q(`select id, entry_id as entry, by_name as by, at from ${table}_photos order by at, id`)) as unknown as PhotoRow[]).map((r) => ({
+      ...r,
+      at: new Date(r.at).toISOString(),
+    }))
+
   async function read(p: CarLogRequest['params']): Promise<Reply> {
+    if (p.all !== undefined) {
+      if (!/^\d{1,15}$/.test(p.all)) return { status: 400, body: { error: 'בקשה לא תקינה' } }
+      const rows = await history(Number(p.all), PAGE)
+      const next = rows.length === PAGE ? rows[PAGE - 1].seq : null
+      return { status: 200, body: { test: opts.test, rows, next, ...(p.all === '0' && { photos: await photoList() }) } }
+    }
+    if (p.xlsx) {
+      const { buildCarLog } = await import('../src/carlog/excel.js')
+      const wb = buildCarLog(await history(), await photoList(), { now: new Date().toISOString(), test: opts.test })
+      return { status: 200, body: { xlsx: Buffer.from(await wb.xlsx.writeBuffer()).toString('base64') } }
+    }
     if (p.push) return opts.push ? { status: 200, body: { publicKey: opts.push.publicKey } } : { status: 503, body: { error: t.push.off } }
     if (p.photo) {
       if (!UUID.test(p.photo)) return { status: 400, body: { error: 'בקשה לא תקינה' } }
@@ -162,10 +196,11 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       )
       return { status: 200, body: { versions } }
     }
-    const [r] = await q(`select coalesce(max(seq), 0) as last, count(*) as n from ${table}`)
+    const [r] = await q(`select coalesce(max(seq), 0) as last, count(*) as n, (select max(at) from ${table}_backups) as backup from ${table}`)
+    const backup = r.backup ? new Date(r.backup as string).toISOString() : null
     const rev = `${r.last}-${r.n}`
-    if (p.since === rev) return { status: 200, body: { rev, test: opts.test } }
-    return { status: 200, body: { rev, test: opts.test, entries: await latest() } }
+    if (p.since === rev) return { status: 200, body: { rev, test: opts.test, backup } }
+    return { status: 200, body: { rev, test: opts.test, backup, entries: await latest() } }
   }
 
   /** תקלה בשליחה אף פעם לא מפילה את שמירת הדיווח */
@@ -183,8 +218,8 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
   }
 
   async function notify(entry: Entry, prev: Data | null, all: Entry[]) {
-    // בשיפור הכותרת היא מה ששופר, אז מוסיפים באיזה רכיב
-    const about = all.filter((e) => entry.data.part?.includes(e.id)).map((e) => e.data.title).join(', ')
+    // בשיפור הכותרת היא מה ששופר, אז מוסיפים באיזה רכיב. בתקלה שמחכה, לאיזה חלק.
+    const about = all.filter((e) => (entry.data.part ?? entry.data.waitFor)?.includes(e.id)).map((e) => e.data.title).join(', ')
     const m = message(entry, prev, about)
     if (!opts.push || !m) return
     try {
@@ -247,6 +282,12 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
   async function write(body: unknown): Promise<Reply> {
     if (body && typeof body === 'object' && 'photo' in body) return writePhoto(body)
     if (body && typeof body === 'object' && 'push' in body) return writePush(body)
+    if (body && typeof body === 'object' && 'backup' in body) {
+      const { last, photos } = (body.backup ?? {}) as { last?: unknown; photos?: unknown }
+      if (![last, photos].every((n) => Number.isSafeInteger(n) && (n as number) >= 0)) return { status: 400, body: { error: 'בקשה לא תקינה' } }
+      await q(`insert into ${table}_backups (last_seq, photos) values ($1, $2)`, [last, photos])
+      return { status: 200, body: {} }
+    }
     const b = body as { id?: unknown; base?: unknown; kind?: unknown; data?: unknown; by?: unknown } | null
     const by = typeof b?.by === 'string' ? b.by.trim() : ''
     if (
@@ -282,7 +323,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
 
     const errors = check(b.kind, (current?.data as Data) ?? null, next, !current || isCommon(b.kind) || sameName(current.createdBy, by))
     if (errors.length) return { status: 400, body: { error: 'חסרים פרטים', errors } }
-    const all = ['trip', 'change', 'part'].includes(b.kind) ? await latest() : []
+    const all = ['trip', 'change', 'part'].includes(b.kind) || next.used || next.waitFor ? await latest() : []
     const bad = checkParts(b.kind, b.id, (current?.data as Data) ?? null, next, all)
     if (bad.length) return { status: 400, body: { error: 'צריך לבדוק את הרכיבים', errors: bad } }
     if (b.kind === 'trip' && !current && !next.before && carState(all).state === 'blocked') {
