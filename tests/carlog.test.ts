@@ -3,9 +3,9 @@ import { PGlite } from '@electric-sql/pglite'
 import { createECDH, randomBytes, randomUUID } from 'node:crypto'
 import { generateRequestDetails } from 'web-push'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createCarLog, type Query } from '../api/_carlog'
+import { createCarLog, message, type Query } from '../api/_carlog'
 import { createPush, vapidFrom } from '../api/_push'
-import { CARD_ID, carState, check, mergeMine, normalize, odometer, tripKm, type Data, type Entry, type Kind } from '../src/carlog/model'
+import { CARD_ID, carState, check, mergeMine, normalize, odometer, partsOf, tripKm, type Data, type Entry, type Kind } from '../src/carlog/model'
 
 const db = new PGlite()
 const q: Query = async (text, params) => (await db.query(text, params as unknown[])).rows as Record<string, unknown>[]
@@ -330,8 +330,8 @@ describe('נסיעות וכרטיס הרכב', () => {
   })
 
   it('כרטיס הרכב: אחד בלבד, כל אחד מעדכן, ושדה לא מוכר לא נשמר', async () => {
-    const r = await save(CARD_ID, 1, 'card', { kmBefore: '100', tires: 'סט א', hack: 'x' }, 'בודק ב')
-    expect(r.body.entry).toMatchObject({ by: 'בודק ב', data: { kmBefore: '100', tires: 'סט א' } })
+    const r = await save(CARD_ID, 1, 'card', { kmBefore: '100', sim: 'סים א', hack: 'x' }, 'בודק ב')
+    expect(r.body.entry).toMatchObject({ by: 'בודק ב', data: { kmBefore: '100', sim: 'סים א' } })
     expect(r.body.entry.data.hack).toBeUndefined()
     expect((await save(randomUUID(), 0, 'card', { mass: '1' })).status).toBe(400)
     expect((await save(CARD_ID, 0, 'note', { title: 'א' })).status).toBe(400)
@@ -339,6 +339,8 @@ describe('נסיעות וכרטיס הרכב', () => {
   })
 
   it('רכב מושבת: אין רישום נסיעה, אלא אם היא הייתה לפני התקלה', async () => {
+    // שתיים באותה חומרה, כדי שגם המיון לפי זמן ירוץ בשרת
+    await save(randomUUID(), 0, 'fault', S1)
     await save(randomUUID(), 0, 'fault', S1)
     const d = { title: 'חניון', by: 'km', km: '3' }
     expect((await save(randomUUID(), 0, 'trip', d)).body.errors[0].field).toBe('before')
@@ -348,5 +350,81 @@ describe('נסיעות וכרטיס הרכב', () => {
   it('כרטיס לבד לא קובע שהרכב תקין', () => {
     const e: Entry = { id: CARD_ID, version: 1, kind: 'card', data: { mass: '1' }, by: '', at: '', createdBy: '', createdAt: '' }
     expect(carState([e]).state).toBe('unknown')
+  })
+})
+
+describe('רכיבים, החלפות ושיפורים', () => {
+  const own = createCarLog(async (text, params) => q(text.replaceAll('car_log', 'car_log_p'), params), { key: 'secret', test: false })
+  const save = async (id: string, base: number, kind: Kind, data: Data, by = 'בודק א') => {
+    const r = await own({ method: 'POST', key: 'secret', params: {}, body: { id, base, kind, data, by } })
+    return { status: r.status, body: r.body as Any }
+  }
+  const all = async () => ((await own({ method: 'GET', key: 'secret', params: {} })).body as Any).entries!
+  const part = async (id: string) => partsOf(await all()).find((p) => p.e.id === id)!
+  const [a, b, pi5, pi4, swap] = Array.from({ length: 5 }, () => randomUUID())
+  const trip = (km: string, parts: string[]) => ({ title: 'נסיעה', by: 'km', km, parts: parts.join(',') })
+
+  it('כל סט צמיגים סופר רק את הנסיעות שלו', async () => {
+    expect((await save(a, 0, 'part', { title: 'סט א', slot: 'tires', onCar: 'yes', kmBefore: '50' })).status).toBe(200)
+    await save(b, 0, 'part', { title: 'סט ב', slot: 'tires' })
+    await save(randomUUID(), 0, 'trip', trip('10', [a]))
+    expect((await save(randomUUID(), 0, 'change', { title: 'x', what: 'swap', slot: 'tires', partOut: a, partIn: b })).status).toBe(200)
+    await save(randomUUID(), 0, 'trip', trip('7', [b]))
+    expect([(await part(a)).km, (await part(a)).on, (await part(b)).km, (await part(b)).on]).toEqual([60, false, 7, true])
+  })
+
+  it('החלפת מחשב: המותקן מתעדכן, וביטול מחזיר אחורה', async () => {
+    await save(pi5, 0, 'part', { title: 'פאי 5', slot: 'computer', onCar: 'yes' })
+    await save(pi4, 0, 'part', { title: 'פאי 4', slot: 'computer' })
+    const d = { title: 'x', what: 'swap', slot: 'computer', partOut: pi5, partIn: pi4 }
+    await save(swap, 0, 'change', d)
+    expect([(await part(pi5)).on, (await part(pi4)).on]).toEqual([false, true])
+    // מישהו אחר רושם את אותה החלפה שוב
+    expect((await save(randomUUID(), 0, 'change', d, 'בודק ב')).body.errors.map((e) => e.field)).toEqual(['partOut', 'partIn'])
+    await save(swap, 1, 'change', { ...d, cancelled: 'טעות' })
+    expect([(await part(pi5)).on, (await part(pi4)).on]).toEqual([true, false])
+  })
+
+  it('החלפה עם תאריך מהעבר נכנסת במקום הנכון בסדר', async () => {
+    const c = randomUUID()
+    await save(c, 0, 'part', { title: 'סט ג', slot: 'tires' })
+    await save(randomUUID(), 0, 'change', { title: 'x', what: 'swap', slot: 'tires', partOut: a, partIn: c, date: '2026-01-05' })
+    // ההחלפה המאוחרת יותר, מ-א ל-ב, עדיין קובעת לגבי ב
+    expect((await part(b)).on).toBe(true)
+    expect(partsOf(await all(), '2026-01-04T00:00:00Z').find((p) => p.e.id === c)!.on).toBe(false)
+    expect(partsOf(await all(), '2026-01-06T00:00:00Z').find((p) => p.e.id === c)!.on).toBe(true)
+  })
+
+  it('שיפור מעדכן גרסה, והגרסה הקודמת נשארת ברשומה', async () => {
+    await save(randomUUID(), 0, 'change', { title: 'עדכון תוכנה', what: 'improve', part: pi5, ver: '2.1' }, 'בודק ב')
+    const p = await part(pi5)
+    expect([p.version, p.e.data.version]).toEqual(['2.1', undefined])
+  })
+
+  it('רכיב לא קיים, מסוג אחר, או חסר נדחה', async () => {
+    const bad = async (d: Data) => (await save(randomUUID(), 0, 'change', { title: 'x', ...d })).body.errors?.map((e) => e.field)
+    expect(await bad({ what: 'swap', slot: 'tires', partIn: randomUUID() })).toEqual(['partIn'])
+    expect(await bad({ what: 'swap', slot: 'tires', partIn: pi4 })).toEqual(['partIn'])
+    expect(await bad({ what: 'swap', slot: 'tires' })).toEqual(['partIn'])
+    expect(await bad({ what: 'improve' })).toEqual(['part'])
+    expect((await save(randomUUID(), 0, 'part', { title: 'א' })).body.errors[0].field).toBe('slot')
+  })
+
+  it('כל אחד מעדכן רכיב, אבל רכיב שכבר נסע לא מבטלים', async () => {
+    expect((await save(a, 1, 'part', { title: 'סט א', slot: 'tires', onCar: 'yes', kmBefore: '55' }, 'בודק ב')).status).toBe(200)
+    expect((await save(a, 2, 'part', { title: 'סט א', slot: 'tires', cancelled: 'טעות' })).body.errors[0].field).toBe('cancelled')
+  })
+
+  it('שינוי רגיל עם "איך היה לפני" נשמר', async () => {
+    expect((await save(randomUUID(), 0, 'change', { title: 'כיוון', before: 'רופף', after: 'הדוק' })).status).toBe(200)
+  })
+
+  it('ההתראה אומרת מה הוחלף או שופר ולמה, ורישום רכיב לא שולח', () => {
+    const e = (kind: Kind, data: Data): Entry => ({ id: a, version: 1, kind, data, by: 'בודק', at: '2026-01-01T10:00:00Z', createdBy: 'בודק', createdAt: '2026-01-01T10:00:00Z' })
+    const m = message(e('change', { title: 'מחשב רכב: יצא א, נכנס ב', what: 'swap', why: 'התחמם' }), null)!
+    expect(m.title).toContain('החלפת רכיב')
+    expect(m.body).toContain('התחמם')
+    expect(message(e('change', { title: 'עדכון', what: 'improve' }), null, 'פאי 4')!.body).toContain('פאי 4')
+    expect(message(e('part', { title: 'א', slot: 'tires' }), null)).toBeNull()
   })
 })

@@ -1,10 +1,10 @@
 // כל הטקסטים של ספר הרכב. לא כותבים כאן שמות של אנשים: הריפו ציבורי.
-import type { CardGroup, CarState, Kind } from '../carlog/model.js'
+import type { CardGroup, CarState, Kind, Slot } from '../carlog/model.js'
 
 export type FieldDef = {
   id: string
   label: string
-  type?: 'text' | 'area' | 'choice' | 'number' | 'date'
+  type?: 'text' | 'area' | 'choice' | 'number' | 'date' | 'select' | 'parts'
   /** בחירה שאפשר לבטל בלחיצה שנייה */
   optional?: boolean
   hint?: string
@@ -23,6 +23,27 @@ const dept: FieldDef = {
     { id: 'shell', label: 'מעטפת' },
   ],
 }
+
+/** סוגי הרכיבים. הרכיבים עצמם נרשמים בספר, ולא כאן. */
+const slots: Record<Slot, string> = {
+  tires: 'צמיגים',
+  pads: 'רפידות',
+  drive: 'הנעה',
+  springs: 'קפיצים ובולמים',
+  battery: 'סוללה',
+  bms: 'BMS',
+  motor: 'מנוע',
+  controller: 'בקר מנוע',
+  panels: 'פאנלים סולאריים',
+  mppt: 'MPPT',
+  wiring: 'חיווט ולוחות חשמל',
+  computer: 'מחשב רכב',
+  comms: 'תקשורת ו-GPS',
+  canopy: 'חופה',
+  other: 'אחר',
+}
+const slotOptions = Object.entries(slots).map(([id, label]) => ({ id, label }))
+const changeDate: FieldDef = { id: 'date', label: 'מתי זה קרה?', type: 'date', hint: 'רק אם זה לא היה היום' }
 
 /** כרטיס הרכב. כאן רק שמות השדות: הערכים נשמרים במסד הנתונים, ומה שחסר מוצג כ-[להשלים]. */
 const cardGroups: Record<CardGroup, { label: string; fields: FieldDef[] }> = {
@@ -43,12 +64,8 @@ const cardGroups: Record<CardGroup, { label: string; fields: FieldDef[] }> = {
   mechanical: {
     label: 'מכנית',
     fields: [
-      { id: 'tires', label: 'צמיגים מותקנים', hint: 'סוג, מידה ומספר סט' },
       { id: 'pressureFront', label: 'לחץ אוויר קדמי' },
       { id: 'pressureRear', label: 'לחץ אוויר אחורי' },
-      { id: 'pads', label: 'רפידות מותקנות' },
-      { id: 'drive', label: 'הנעה', hint: 'יחס תמסורת או hub motor' },
-      { id: 'springs', label: 'קפיצים ובולמים' },
       { id: 'toe', label: 'Toe לכל גלגל' },
       { id: 'camber', label: 'Camber לכל גלגל' },
     ],
@@ -56,33 +73,19 @@ const cardGroups: Record<CardGroup, { label: string; fields: FieldDef[] }> = {
   electric: {
     label: 'חשמל',
     fields: [
-      { id: 'battery', label: 'סוללה מותקנת', hint: 'A או B' },
-      { id: 'capacity', label: 'קיבולת הסוללה (kWh)' },
-      { id: 'voltage', label: 'מתח הסוללה (V)' },
-      { id: 'motor', label: 'מנוע' },
-      { id: 'motorSerial', label: 'מספר סידורי של המנוע' },
-      { id: 'controller', label: 'בקר', hint: 'דגם והגדרות עיקריות' },
-      { id: 'controllerFw', label: 'גרסת קושחה של הבקר' },
-      { id: 'bmsFw', label: 'גרסת קושחה של ה-BMS' },
-      { id: 'panels', label: 'פאנלים סולאריים', hint: 'שטח והספק' },
-      { id: 'mppt', label: 'MPPT' },
-      { id: 'wiring', label: 'חיווט ראשי' },
       { id: 'fuses', label: 'נתיכים' },
     ],
   },
   telemetry: {
     label: 'טלמטריה',
     fields: [
-      { id: 'computer', label: 'גרסת תוכנה של מחשב הרכב' },
       { id: 'pitApp', label: 'גרסת אפליקציית הפיט' },
       { id: 'sim', label: 'כרטיס SIM' },
-      { id: 'gps', label: 'GPS' },
     ],
   },
   shell: {
     label: 'מעטפת',
     fields: [
-      { id: 'canopy', label: 'חופה ומנגנון סגירה' },
       { id: 'windows', label: 'שמשות' },
       { id: 'body', label: 'מצב המעטפת' },
       { id: 'stickers', label: 'מדבקות ולוגואים' },
@@ -135,11 +138,19 @@ export const carLog = {
 
   kinds: {
     fault: { label: 'תקלה', add: 'תקלה', hint: 'משהו לא תקין', icon: '⚠️', saved: 'התקלה נרשמה' },
-    change: { label: 'שינוי ברכב', add: 'שינוי ברכב', hint: 'משהו הוחלף או כוון', icon: '🔧', saved: 'השינוי נרשם' },
+    change: { label: 'שינוי ברכב', add: 'שינוי אחר', hint: 'כיוון או כל שינוי אחר', icon: '🔧', saved: 'השינוי נרשם' },
     trip: { label: 'נסיעה', add: 'נסיעה', hint: 'כמה ק"מ נסע הרכב', icon: '🚗', saved: 'הנסיעה נרשמה' },
     card: { label: 'כרטיס הרכב', add: '', hint: '', icon: '📋', saved: '' },
+    part: { label: 'רכיב', add: '', hint: '', icon: '🧩', saved: 'הרכיב נרשם' },
     note: { label: 'הערה', add: 'הערה', hint: 'כל דבר אחר', icon: '📝', saved: 'ההערה נרשמה' },
   } satisfies Record<Kind, { label: string; add: string; hint: string; icon: string; saved: string }>,
+
+  /** שינוי שקשור לרכיב מסוים */
+  whats: {
+    swap: { label: 'החלפת רכיב', hint: 'מה יצא ומה נכנס', icon: '🔄', saved: 'ההחלפה נרשמה' },
+    improve: { label: 'שיפור רכיב', hint: 'גרסה חדשה או תיקון', icon: '⬆️', saved: 'השיפור נרשם' },
+  } as Record<string, { label: string; hint: string; icon: string; saved: string }>,
+  slots: slots as Record<string, string>,
 
   severity: {
     S1: { label: 'משבית', note: 'אסור לנסוע' },
@@ -196,6 +207,7 @@ export const carLog = {
         { id: 'odoEnd', label: 'מד המרחק בסוף (ק"מ)', type: 'number', hint: 'מד המרחק של הרכב מראה כ-1.5% יותר מהמרחק האמיתי – לא מכויל. הסכום לא מתוקן.' },
         { id: 'laps', label: 'כמה הקפות?', type: 'number' },
         { id: 'lapKm', label: 'אורך הקפה (ק"מ)', type: 'number' },
+        { id: 'parts', label: 'נסעו עם', type: 'parts' },
       ],
       more: [
         { id: 'date', label: 'תאריך הנסיעה', type: 'date', hint: 'רק אם היא לא הייתה היום' },
@@ -219,8 +231,98 @@ export const carLog = {
         { id: 'details', label: 'עוד פרטים', type: 'area' },
       ],
     },
+    part: {
+      main: [
+        { id: 'slot', label: 'מה זה?', type: 'select', options: slotOptions },
+        { id: 'title', label: 'שם שכולם יזהו', hint: 'למשל: סט צמיגים א' },
+        { id: 'version', label: 'דגם או גרסה בזמן הרישום', hint: 'גרסה חדשה רושמים אחר כך דרך "שיפור רכיב"' },
+        {
+          id: 'onCar',
+          label: 'מותקן ברכב בזמן הרישום?',
+          hint: 'אחר כך זה משתנה לבד לפי "החלפת רכיב"',
+          type: 'choice',
+          optional: true,
+          options: [{ id: 'yes', label: 'כן, מותקן ברכב' }],
+        },
+        { id: 'kmBefore', label: 'ק"מ שכבר נסע לפני הרישום', type: 'number', hint: 'לא יודעים? השאירו ריק' },
+      ],
+      more: [
+        { id: 'serial', label: 'מספר סידורי' },
+        {
+          id: 'state',
+          label: 'מצב מיוחד',
+          type: 'choice',
+          optional: true,
+          options: [
+            { id: 'repair', label: 'בתיקון' },
+            { id: 'retired', label: 'נפסל' },
+          ],
+        },
+        { id: 'details', label: 'עוד פרטים', type: 'area' },
+      ],
+    },
     card: { main: Object.values(cardGroups).flatMap((g) => g.fields), more: [] },
   } as Record<Kind, { main: FieldDef[]; more: FieldDef[] }>,
+  whatForms: {
+    swap: {
+      main: [
+        { id: 'slot', label: 'מה החלפתם?', type: 'select', options: slotOptions },
+        { id: 'partOut', label: 'מה יצא מהרכב?', type: 'parts' },
+        { id: 'partIn', label: 'מה נכנס לרכב?', type: 'parts' },
+        { id: 'why', label: 'למה?', type: 'area' },
+      ],
+      more: [changeDate, { id: 'revert', label: 'איך מחזירים אחורה', type: 'area' }],
+    },
+    improve: {
+      main: [
+        { id: 'part', label: 'איזה רכיב?', type: 'parts' },
+        { id: 'title', label: 'מה שופר?', hint: 'משפט אחד מספיק' },
+        { id: 'ver', label: 'הגרסה החדשה', hint: 'אם יש. למשל מספר גרסה של תוכנה' },
+      ],
+      more: [
+        { id: 'why', label: 'למה?', type: 'area' },
+        { id: 'before', label: 'איך היה לפני' },
+        { id: 'after', label: 'איך עכשיו' },
+        changeDate,
+        { id: 'revert', label: 'איך מחזירים אחורה', type: 'area' },
+      ],
+    },
+  } as Record<string, { main: FieldDef[]; more: FieldDef[] }>,
+  parts: {
+    title: 'מה מותקן ברכב עכשיו',
+    empty: 'עוד לא נרשמו רכיבים. רשמו כל סט צמיגים, סוללה או מחשב בנפרד, ומרגע זה הספר יספור לכל אחד כמה נסע.',
+    add: '➕ רכיב חדש',
+    swap: '🔄 החלפה',
+    improve: '⬆️ שיפור',
+    all: 'כל הרכיבים',
+    allLead: 'גם מה שלא מותקן כרגע. לחיצה על רכיב פותחת את ההיסטוריה שלו.',
+    notRegistered: 'עוד לא נרשמו [להשלים]:',
+    noneOn: 'לא מותקן כרגע',
+    on: 'מותקן',
+    off: 'במלאי',
+    repair: 'בתיקון',
+    retired: 'נפסל',
+    now: 'גרסה עכשיו:',
+    since: 'הותקן:',
+    removed: 'ירד מהרכב:',
+    hours: (min: number) => `${(min / 60).toLocaleString('he-IL', { maximumFractionDigits: 1 })} שעות נסיעה`,
+    kmUnknown: 'הק"מ מלפני הרישום לא מולא [להשלים]',
+    log: 'מה קרה לרכיב',
+    noLog: 'עוד לא הוחלף ולא שופר.',
+    installed: 'נכנס לרכב',
+    uninstalled: 'יצא מהרכב',
+    improved: 'שופר',
+    happened: 'קרה ב-',
+    out: 'יצא',
+    in: 'נכנס',
+    none: 'אין רכיב מתאים ברשימה.',
+    notListed: '+ רכיב שלא ברשימה',
+    newName: 'שם הרכיב',
+    newSave: 'הוספה',
+    nothing: 'לא נבחר',
+    change: 'שינוי הבחירה',
+    unassigned: (km: string) => `${km} נרשמו בלי רכיבים, ולכן לא נספרו לאף רכיב. מי שרשם את הנסיעה יכול להוסיף אותם בעריכה.`,
+  },
   beforeForm: {
     id: 'before',
     label: 'הרכב מושבת עכשיו',
@@ -327,6 +429,7 @@ export const carLog = {
     clearDraft: 'להתחיל מחדש',
     offline: 'אין חיבור לשרת, ולכן זה עוד לא נשמר. מה שכתבתם נשאר בטלפון. נסו שוב כשתהיה קליטה.',
     offlineEdit: 'אין חיבור לשרת, ולכן זה עוד לא נשמר. השאירו את החלון פתוח ונסו שוב.',
+    choose: 'בחרו מהרשימה',
     edit: 'עריכה',
     start: 'התחלתי לטפל',
     closeFault: 'התקלה תוקנה',
@@ -365,6 +468,9 @@ export const carLog = {
     'שום דבר לא נמחק, גם לא תמונות. עריכה יוצרת גרסה חדשה, והקודמת נשמרת עם השם והשעה.',
     'רק מי שדיווח משנה את הפרטים. כל השאר מוסיפים עדכון או תמונה, מטפלים וסוגרים תקלה.',
     'הק"מ של הרכב הוא סכום הנסיעות שנרשמו, ועוד מה שנסע לפני פתיחת הספר. נסיעה שבוטלה לא נספרת.',
+    'לכל רכיב, כמו סט צמיגים או מחשב רכב, יש רשומה משלו. כל נסיעה נספרת לרכיבים שהיו מותקנים בה, ואפשר לשנות את הבחירה בזמן הרישום.',
+    '"החלפת רכיב" מעדכנת לבד מה מותקן ברכב. אם מבטלים אותה, המצב חוזר לקדמותו.',
+    'רכיבים ופרטי הרכב כל אחד יכול לעדכן, וכל עדכון נשמר עם השם והשעה.',
     'השעה נקבעת בשרת, ואי אפשר לשנות אותה.',
     'אם שניים עורכים יחד, השני מקבל הודעה ובוחר מה לשמור.',
     'תקלה או שינוי ברכב, וגם עדכון שלהם, נשלחים כהתראה לכל טלפון שהפעיל התראות. הערות ותיקוני ניסוח לא שולחים התראה.',
@@ -380,11 +486,10 @@ export const carLog = {
     { title: 'גיבוי שבועי', text: 'קובץ אקסל, קובץ JSON והתמונות, פעם בשבוע' },
     { title: 'בדיקה לפני נסיעה', text: 'רשימה לכל מחלקה, עם "לא תקין" שפותח תקלה לבד' },
     { title: 'תמונות מצב של הרכב', text: 'שמירה נעולה של פרטי הרכב לפני ניסוי, והשוואה בין ניסויים' },
-    { title: 'שינוי ברכב שמעדכן את הכרטיס', text: 'היום מעדכנים את פרטי הרכב בנפרד' },
     { title: 'אישור DR לשינויים', text: 'שינוי שמחכה לאישור, וקישור למחשבון' },
-    { title: 'רכיבים', text: 'ספירת ק"מ ושעות, ומגבלות שימוש' },
+    { title: 'מגבלות לרכיבים', text: 'סימון והתראה כשרכיב מתקרב לק"מ או לתאריך שנקבע לו' },
     { title: 'חלקי חילוף', text: 'מלאי, מינימום, רשימת קניות ותקלה שמחכה לחלק' },
-    { title: 'תחזוקה, ניסוי והחלפת רכיב', text: 'סוגי רשומות נוספים' },
+    { title: 'תחזוקה וניסוי', text: 'סוגי רשומות נוספים' },
     { title: 'סרטונים', text: 'צירוף סרטון קצר לתקלה או לשינוי' },
     { title: 'התחברות והרשאות', text: 'חשבון אפקה, ותפקידים של צופה, חבר צוות וראש צוות' },
     { title: 'סיכומים, QR ושיתוף לוואטסאפ', text: 'סיכום שבועי, מדבקה לרכב וכפתור שיתוף' },

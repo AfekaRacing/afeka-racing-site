@@ -2,7 +2,7 @@
 // הלוגיקה של שרת ספר הרכב, בלי תלות ב-Vercel או ב-Neon, כדי שאפשר יהיה לבדוק אותה מקומית.
 // כל שמירה מוסיפה שורה. אין בקוד עדכון או מחיקה, וגם מסד הנתונים עצמו חוסם אותם.
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { CARD_ID, carState, changedFields, check, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
+import { CARD_ID, carState, changedFields, check, checkParts, isCommon, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
 
 import { carLog as t } from '../src/data/carLog.js'
 
@@ -39,18 +39,19 @@ function readSub(x: unknown): PushSub | null {
 }
 
 /** מה שמופיע על המסך: מה קרה, באיזה דיווח, מי ומתי. null: לא שולחים, כדי לא להציף. */
-export function message(e: Entry, prev: Data | null) {
+export function message(e: Entry, prev: Data | null, about = '') {
   const { data: d, kind } = e
   if (kind !== 'fault' && kind !== 'change') return null
   const n = t.push.news
   const level = kind === 'fault' ? ` · ${t.severity[d.severity].label}: ${t.severity[d.severity].note}` : ''
-  const icon = t.kinds[kind].icon
+  const face = t.whats[d.what] ?? t.kinds[kind]
+  const icon = face.icon
   const photos = photosOf(d).some((p) => !photosOf(prev ?? {}).includes(p))
   let title = ''
   let extra: string | undefined = d.update
   if (!prev) {
-    title = `${icon} ${t.kinds[kind].label}${level}`
-    extra = d.limit
+    title = `${icon} ${face.label}${level}`
+    extra = d.what ? d.why : d.limit
   } else if (d.cancelled) {
     title = `${n.cancelled}: ${t.kinds[kind].label}`
     extra = d.cancelled
@@ -75,7 +76,7 @@ export function message(e: Entry, prev: Data | null) {
   const at = new Date(e.at).toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' })
   return {
     title,
-    body: [d.title.slice(0, 200), extra?.slice(0, 300), `${prev ? n.by : t.ui.reportedBy} ${e.by}, ${at}`].filter(Boolean).join('\n'),
+    body: [about.slice(0, 200), d.title.slice(0, 200), extra?.slice(0, 300), `${prev ? n.by : t.ui.reportedBy} ${e.by}, ${at}`].filter(Boolean).join('\n'),
     entry: e.id,
   }
 }
@@ -131,14 +132,19 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       }))
 
   const latest = async (id?: string) =>
-    (await q(
+    ((await q(
       `select distinct on (l.entry_id) l.entry_id as id, l.version, l.kind, l.data, l.by_name as by, l.at,
         f.by_name as "createdBy", f.at as "createdAt"
        from ${table} l join ${table} f on f.entry_id = l.entry_id and f.version = 1
        ${id ? 'where l.entry_id = $1' : ''}
        order by l.entry_id, l.version desc`,
       id ? [id] : [],
-    )) as unknown as Entry[]
+    )) as unknown as Entry[]).map((e) => ({
+      ...e,
+      // מסד הנתונים מחזיר תאריך כאובייקט, והכללים המשותפים משווים טקסט
+      at: new Date(e.at).toISOString(),
+      createdAt: new Date(e.createdAt).toISOString(),
+    }))
 
   async function read(p: CarLogRequest['params']): Promise<Reply> {
     if (p.push) return opts.push ? { status: 200, body: { publicKey: opts.push.publicKey } } : { status: 503, body: { error: t.push.off } }
@@ -176,8 +182,10 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     return sent.filter(Boolean).length
   }
 
-  async function notify(entry: Entry, prev: Data | null) {
-    const m = message(entry, prev)
+  async function notify(entry: Entry, prev: Data | null, all: Entry[]) {
+    // בשיפור הכותרת היא מה ששופר, אז מוסיפים באיזה רכיב
+    const about = all.filter((e) => entry.data.part?.includes(e.id)).map((e) => e.data.title).join(', ')
+    const m = message(entry, prev, about)
     if (!opts.push || !m) return
     try {
       await deliver((await q(`select endpoint, p256dh, auth from ${table}_push`)) as unknown as PushSub[], m)
@@ -272,9 +280,12 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     if ((current?.version ?? 0) !== base) return settle()
     if (current && current.kind !== b.kind) return { status: 400, body: { error: 'אי אפשר לשנות סוג של רשומה' } }
 
-    const errors = check(b.kind, (current?.data as Data) ?? null, next, !current || b.kind === 'card' || sameName(current.createdBy, by))
+    const errors = check(b.kind, (current?.data as Data) ?? null, next, !current || isCommon(b.kind) || sameName(current.createdBy, by))
     if (errors.length) return { status: 400, body: { error: 'חסרים פרטים', errors } }
-    if (b.kind === 'trip' && !current && !next.before && carState(await latest()).state === 'blocked') {
+    const all = ['trip', 'change', 'part'].includes(b.kind) ? await latest() : []
+    const bad = checkParts(b.kind, b.id, (current?.data as Data) ?? null, next, all)
+    if (bad.length) return { status: 400, body: { error: 'צריך לבדוק את הרכיבים', errors: bad } }
+    if (b.kind === 'trip' && !current && !next.before && carState(all).state === 'blocked') {
       return { status: 400, body: { error: 'הרכב מושבת', errors: [{ field: 'before', text: t.blockedTrip }] } }
     }
     const old = photosOf(current?.data ?? {})
@@ -301,7 +312,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
       throw e
     }
     const [entry] = await latest(b.id)
-    await notify(entry, (current?.data as Data) ?? null)
+    await notify(entry, (current?.data as Data) ?? null, all)
     return { status: 200, body: { entry } }
   }
 

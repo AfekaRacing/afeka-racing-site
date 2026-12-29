@@ -771,3 +771,76 @@ div.cl-card {
   font-size: 1rem;
   white-space: nowrap;
 }
+
+/* רכיבים */
+.cl-field select,
+.cl-newpart input {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #7a8a81;
+  border-radius: 10px;
+}
+.cl-field > .cl-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.cl-check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  accent-color: #0b6b4f;
+}
+.cl-check strong,
+.cl-check small,
+.cl-part strong,
+.cl-part small {
+  display: block;
+}
+.cl-newpart {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.cl-with {
+  margin-block: 14px;
+}
+.cl-with summary {
+  padding-block: 12px;
+  cursor: pointer;
+}
+.cl-part {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  font: inherit;
+  color: inherit;
+  text-align: right;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.cl-part small {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+.cl-part__km {
+  flex: none;
+  text-align: left;
+}
+.cl-sub {
+  margin-top: 18px;
+}
