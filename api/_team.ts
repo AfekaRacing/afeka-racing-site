@@ -3,7 +3,7 @@
 // במסד הנתונים נשמרים רק גיבובים של קודים ושל כניסות, ולכן מי שרואה אותו לא יכול להתחבר בשם מישהו.
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { cleanName, dayIn, DEPTS, isFullName, mayAssign, ROLES, tasksOf, type Actor, type Dept, type Person, type Role } from '../src/carlog/team.js'
-import { MAX_NAME, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
+import { sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
 import { carLog as t } from '../src/data/carLog.js'
 import type { Query } from './_carlog.js'
 
@@ -146,12 +146,10 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
   const readDepts = (x: unknown): Dept[] | null => (Array.isArray(x) && x.every((d) => DEPTS.includes(d)) ? DEPTS.filter((d) => x.includes(d)) : null)
 
   async function write(raw: unknown, who: Access): Promise<Reply> {
-    const b = (raw ?? {}) as { act?: unknown; id?: unknown; name?: unknown; depts?: unknown; role?: unknown }
+    const b = (raw ?? {}) as { act?: unknown; id?: unknown; depts?: unknown; role?: unknown }
     const { actor } = who
     const all = await people()
     const done = async (extra: object = {}): Promise<Reply> => ({ status: 200, body: { people: await people(), ...extra } })
-    const name = typeof b.name === 'string' ? b.name.trim().replace(/\s+/g, ' ') : ''
-    const goodName = name.length >= 2 && name.length <= MAX_NAME
 
     if (b.act === 'master') {
       // הקוד הראשון נוצר פעם אחת, מיד אחרי ההעלאה. מאז רק מהנדס מערכת מחליף אותו.
@@ -172,18 +170,16 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
     if (b.act === 'add') {
       const depts = readDepts(b.depts)
       const role = ROLES.find((r) => r === b.role)
-      if (!goodName) return bad(w.badName)
       if (!depts || !role || (role !== 'system' && !depts.length)) return bad(w.badDepts)
       if (!mine({ role, depts })) return bad(w.notYours, 403)
-      if (all.some((p) => p.active && sameName(p.name, name))) return bad(w.nameTaken)
-      const old = all.find((p) => sameName(p.name, name))
-      if (old && !mine(old)) return bad(w.notYours, 403)
       if (all.length >= MAX_PEOPLE) return bad(w.full, 507)
-      const id = old?.id ?? randomUUID()
-      // מי שחזר לצוות מקבל את הרשומה הקודמת שלו
-      if (old) await q(`update ${table}_people set active = true, depts = $2, role = $3, added_by = $4 where id = $1`, [id, depts.join(','), role, actor.name])
-      else await q(`insert into ${table}_people (id, name, depts, role, added_by) values ($1, $2, $3, $4, $5)`, [id, name, depts.join(','), role, actor.name])
-      return done({ id, code: await newCode(id) })
+      // את השם כותב רק מי שנכנס. עד אז יש כינוי ממוספר, כדי להבדיל בין קודים שמחכים.
+      const id = randomUUID()
+      let n = 1
+      while (all.some((p) => p.name === w.people.pending(role, n))) n++
+      const name = w.people.pending(role, n)
+      await q(`insert into ${table}_people (id, name, depts, role, added_by) values ($1, $2, $3, $4, $5)`, [id, name, depts.join(','), role, actor.name])
+      return done({ id, name, code: await newCode(id) })
     }
 
     if (b.act === 'lock' || b.act === 'unlock') {
@@ -232,7 +228,7 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
   /** השם של מי שמקבל משימה, או null אם אסור לתת לו */
   async function assignee(id: string, actor: Actor | null) {
     if (!mayAssign(actor) || !actor) return null
-    const p = (await people()).find((x) => x.id === id && x.active)
+    const p = (await people()).find((x) => x.id === id && x.active && x.joined)
     return p && (actor.role === 'system' || p.id === actor.id || p.depts.some((d) => actor.depts.includes(d))) ? p.name : null
   }
 

@@ -88,6 +88,7 @@ type Json = {
   locked?: boolean
   token?: string
   code?: string
+  name?: string
   backupKey?: string
 }
 async function request(key: string, query = '', body?: unknown, timeout = 20_000): Promise<{ status: number; json: Json }> {
@@ -101,7 +102,7 @@ async function request(key: string, query = '', body?: unknown, timeout = 20_000
 }
 
 export type TeamAction =
-  | { act: 'add'; name: string; depts: Dept[]; role: Role }
+  | { act: 'add'; depts: Dept[]; role: Role }
   | { act: 'edit'; id: string; depts: Dept[]; role: Role }
   | { act: 'code' | 'leave'; id: string }
   | { act: 'lock' | 'unlock' | 'logout' | 'master' }

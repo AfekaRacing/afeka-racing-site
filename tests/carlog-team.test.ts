@@ -148,6 +148,18 @@ describe('מי מנהל את הצוות', () => {
     expect((await team(k, { act: 'leave', id: ID['מכונאי לדוגמה'] })).status).toBe(403)
     expect((await team(k, { act: 'edit', id: ID['ראש חשמל'], role: 'system', depts: [] })).status).toBe(403)
   })
+  it('קוד יוצא בלי שם, ועד הכניסה אי אפשר לתת משימה', async () => {
+    const k = T['ראש חשמל']
+    const a = (await team(k, { act: 'add', role: 'member', depts: ['electric'] })).body
+    const b = (await team(k, { act: 'add', role: 'member', depts: ['electric'] })).body
+    const names = [a, b].map((x) => x.people.find((p) => p.id === x.id)!.name)
+    expect(names.every((n) => /^סטודנט חדש \d+$/.test(n)) && names[0] !== names[1]).toBe(true)
+    const task = { title: 'בדיקה', dept: 'electric', to: a.id }
+    expect((await save(k, 'task', task)).status).toBe(400)
+    await send('', { login: a.code, name: 'יעל כהן לדוגמה' })
+    expect((await send(k)).body.people.find((p) => p.id === a.id)).toMatchObject({ name: 'יעל כהן לדוגמה', joined: true })
+    for (const x of [a, b]) await team(T.system, { act: 'leave', id: x.id })
+  })
   it('סטודנט והקישור המשותף לא מנהלים', async () => {
     for (const k of [T['חשמלאי לדוגמה'], 'secret']) {
       expect((await team(k, { act: 'add', name: 'חדש', role: 'member', depts: ['electric'] })).status).toBe(403)

@@ -920,6 +920,15 @@ div.cl-card {
   justify-content: space-between;
   gap: 0 12px;
 }
+.cl-hello .btn {
+  width: 100%;
+  margin-top: 10px;
+}
+.cl-hello strong {
+  display: block;
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
 .cl-late {
   color: var(--red);
   font-weight: 700;

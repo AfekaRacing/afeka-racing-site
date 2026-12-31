@@ -228,27 +228,26 @@ function Log({ linkKey, name: typed, setName, onKey }: { linkKey: string; name: 
         </p>
       )}
 
-      {guest && (
-        <p className="cl-hello">
-          <span>
-            {t.team.guest.on} <strong>{typed}</strong>. {t.team.guest.note}
-          </span>
-          <button type="button" className="cl-link" onClick={() => actAsGuest(false)}>
-            {t.team.guest.toCode}
-          </button>
-        </p>
+      {(me || guest) && (
+        <div className="cl-hello">
+          <p>
+            <strong>
+              {t.team.hello} <bdi>{me?.name ?? typed}</bdi>
+            </strong>
+            {me ? [t.team.roles[me.role], ...me.depts.map(deptLabel)].join(' · ') : t.team.guest.note}
+          </p>
+          {me && me.role !== 'member' ? (
+            <button type="button" className="btn btn--green" onClick={() => setTeam(true)}>
+              {t.team.people.manage}
+            </button>
+          ) : (
+            <button type="button" className="cl-link" onClick={() => (me ? setTeam(true) : actAsGuest(false))}>
+              {me ? t.team.people.list : t.team.guest.toCode}
+            </button>
+          )}
+        </div>
       )}
       <CarStatus entries={api.entries} onOpen={setOpenId} />
-      {me && (
-        <p className="cl-hello">
-          <span>
-            <strong>{me.name}</strong> · {[t.team.roles[me.role], ...me.depts.map(deptLabel)].join(' · ')}
-          </span>
-          <button type="button" className="cl-link" onClick={() => setTeam(true)}>
-            {t.team.people.open}
-          </button>
-        </p>
-      )}
       {me && <CarTasks api={api} onOpen={setOpenId} onAdd={() => setAdding({ kind: 'task' })} onAll={() => setAllTasks(true)} />}
       <Notifications api={api} by={name} />
       <CarKm entries={api.entries} view={!!guest} onTrip={() => setAdding({ kind: 'trip' })} onCard={() => setCard(true)} />

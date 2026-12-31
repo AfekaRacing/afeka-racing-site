@@ -223,7 +223,7 @@ function Sure({ label, text, yes, busy, onYes }: { label: string; text: string; 
 
 function CodeBox({ name, code }: { name: string; code: string }) {
   const [copied, setCopied] = useState(false)
-  const text = t.people.message(name, `${window.location.origin}/car-log`, code)
+  const text = t.people.message(`${window.location.origin}/car-log`, code)
   return (
     <div className="cl-codebox" role="status">
       <p>
@@ -247,7 +247,7 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
   const me = api.me!
   const manager = me.role === 'lead' || me.role === 'system'
   const blank: Form = { role: 'member', depts: me.role === 'lead' && me.depts.length === 1 ? me.depts : [] }
-  const [form, setForm] = useState<(Form & { name: string }) | null>(null)
+  const [form, setForm] = useState<Form | null>(null)
   const [edit, setEdit] = useState<(Form & { id: string }) | null>(null)
   const [openId, setOpenId] = useState('')
   const [code, setCode] = useState<{ name: string; code: string } | null>(null)
@@ -262,7 +262,7 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
     const r = await api.team(a)
     setBusy(false)
     if (r.error) return setError(r.error)
-    if (r.code) setCode({ name, code: r.code })
+    if (r.code) setCode({ name: r.name ?? name, code: r.code })
     if (r.backupKey) setBackupKey(r.backupKey)
     if (r.master) setMaster(r.master)
     setForm(null)
@@ -325,7 +325,7 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
   }
 
   return (
-    <Sheet title={t.people.title} onClose={onClose}>
+    <Sheet title={manager ? t.people.manage : t.people.list} onClose={onClose}>
       {error && (
         <p className="cl-error cl-error--box" role="alert">
           {error}
@@ -337,21 +337,17 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (!busy) void run({ act: 'add', ...form }, form.name.trim())
+              if (!busy) void run({ act: 'add', ...form })
             }}
           >
-            <div className="cl-field">
-              <label htmlFor="cl-pname">{t.people.name}</label>
-              <p className="cl-hint">{t.people.nameHint}</p>
-              <input id="cl-pname" type="text" autoComplete="off" maxLength={MAX_NAME} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
-            <RoleFields api={api} v={form} onChange={(v) => setForm({ ...form, ...v })} />
-            <button type="submit" className="btn btn--green cl-submit" disabled={busy || form.name.trim().length < 2 || (form.role !== 'system' && !form.depts.length)}>
+            <p>{t.people.addHint}</p>
+            <RoleFields api={api} v={form} onChange={setForm} />
+            <button type="submit" className="btn btn--green cl-submit" disabled={busy || (form.role !== 'system' && !form.depts.length)}>
               {t.people.save}
             </button>
           </form>
         ) : (
-          <button type="button" className="btn btn--green cl-submit" onClick={() => (setForm({ ...blank, name: '' }), setCode(null), setOpenId(''))}>
+          <button type="button" className="btn btn--green cl-submit" onClick={() => (setForm(blank), setCode(null), setOpenId(''))}>
             + {t.people.add}
           </button>
         ))}

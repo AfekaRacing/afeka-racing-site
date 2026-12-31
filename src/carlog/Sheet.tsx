@@ -276,7 +276,7 @@ function assignees(api: CarLogApi, dept: string | undefined) {
   const { me, people } = api
   const inDept = (p: Person) => !!dept && p.depts.includes(dept as Dept)
   return people
-    .filter((p) => p.active && (me?.role === 'system' || p.id === me?.id || p.depts.some((d) => me?.depts.includes(d))))
+    .filter((p) => p.active && p.joined && (me?.role === 'system' || p.id === me?.id || p.depts.some((d) => me?.depts.includes(d))))
     .sort((a, b) => Number(inDept(b)) - Number(inDept(a)) || a.name.localeCompare(b.name, 'he'))
 }
 
