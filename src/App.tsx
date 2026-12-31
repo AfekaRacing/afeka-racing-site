@@ -1,6 +1,6 @@
 import { MotionConfig } from 'motion/react'
 import { lazy } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import Home from './pages/Home'
 import { NotFound } from './pages/stubs'
@@ -8,7 +8,6 @@ import { NotFound } from './pages/stubs'
 const About = lazy(() => import('./pages/About'))
 const Projects = lazy(() => import('./pages/Projects'))
 const Belgium = lazy(() => import('./pages/Belgium'))
-const Timeline = lazy(() => import('./pages/Timeline'))
 const Orna = lazy(() => import('./pages/Orna'))
 const Join = lazy(() => import('./pages/Join'))
 const Gallery = lazy(() => import('./pages/Gallery'))
@@ -28,7 +27,8 @@ export default function App() {
             <Route path="orna" element={<Orna />} />
             <Route path="projects" element={<Projects />} />
             <Route path="belgium" element={<Belgium />} />
-            <Route path="belgium/24h" element={<Timeline />} />
+            {/* ציר הזמן עבר לראש עמוד בלגיה */}
+            <Route path="belgium/24h" element={<Navigate to="/belgium" replace />} />
             <Route path="gallery" element={<Gallery />} />
             <Route path="join" element={<Join />} />
             <Route path="tasks" element={<Tasks />} />

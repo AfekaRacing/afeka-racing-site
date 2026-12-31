@@ -139,7 +139,6 @@ export const raceDebrief = {
   eyebrow: 'ניתוח המרוץ',
   title: 'המכונית מהירה. התקלות עלו לנו כ-60 הקפות.',
   lead: 'עברנו על כל 197 ההקפות מגיליון הזמנים הרשמי. ככה התחלקו 24 השעות:',
-  timelineLink: 'ציר הזמן המלא: כל הקפה וכל עצירה',
   breakdown: [
     { label: 'נסיעה', hours: 15.7, tone: 'drive' },
     { label: 'תקלות ועצירות לא מתוכננות', hours: 5, tone: 'fault' },

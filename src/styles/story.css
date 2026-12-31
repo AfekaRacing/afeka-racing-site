@@ -682,10 +682,6 @@
   color: var(--ink-soft);
 }
 
-.debrief__more {
-  margin-top: 28px;
-}
-
 /* ===== בלגיה: המספרים בתוך פרק המרוץ ===== */
 .chapter__stats {
   padding: clamp(20px, 4vw, 40px);

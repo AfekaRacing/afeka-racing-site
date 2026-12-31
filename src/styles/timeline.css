@@ -1,4 +1,4 @@
-/* ===== ציר הזמן של 24 השעות (/belgium/24h) ===== */
+/* ===== ציר הזמן של 24 השעות (בראש עמוד בלגיה) ===== */
 /* אותם צבעים כמו ב"ניתוח המרוץ" בעמוד בלגיה */
 .tl__k--drive {
   background: #cdebdc;
@@ -14,43 +14,75 @@
 }
 
 .tl-header {
-  padding-bottom: clamp(32px, 5vw, 56px);
+  padding-top: calc(var(--header-h) + 24px);
+  padding-bottom: 24px;
+}
+.tl-header__in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  padding-inline: clamp(16px, 2vw, 40px);
 }
 .tl-header .page-header__title {
-  font-size: clamp(2.25rem, 6vw, 4rem);
+  margin-bottom: 0.2em;
+  font-size: clamp(2rem, 5vw, 3.25rem);
 }
 .tl-header .eyebrow {
+  margin-bottom: 0.25rem;
   color: var(--lime);
 }
-.tl-header .stats {
-  margin-top: 32px;
+.tl-header .lead {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.tl-section {
+  padding: 20px clamp(16px, 2vw, 40px) 40px;
+}
+
+.tl-stats {
+  padding-block: clamp(32px, 5vw, 56px);
 }
 @media (min-width: 768px) {
-  .tl-header .stats {
+  .tl-stats .stats {
     grid-template-columns: repeat(3, 1fr);
   }
 }
 @media (min-width: 1100px) {
-  .tl-header .stats {
+  .tl-stats .stats {
     grid-template-columns: repeat(6, 1fr);
   }
 }
-.tl-header .stat {
+.tl-stats .stat {
   justify-content: flex-end;
 }
-.tl-header .stat__value {
+.tl-stats .stat__value {
   font-size: clamp(2rem, 4vw, 3rem);
 }
-
-.tl-section {
-  padding: clamp(32px, 5vw, 56px) clamp(16px, 2vw, 40px);
+.belgium-header {
+  border-top: 1px solid var(--line-dark);
+  scroll-margin-top: var(--header-h);
 }
-.tl-section h2,
-#tl-stops {
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
+
+.tl-stops {
+  margin-top: 20px;
+}
+.tl-stops summary {
+  display: inline-block;
+  padding: 10px 20px;
+  border: 2px solid var(--dark);
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tl-stops table {
+  margin-top: 12px;
+}
+.tl-note--top {
+  margin-top: 10px;
 }
 .tl-legend {
-  margin-top: 16px;
   padding: 12px 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -355,9 +387,6 @@
 }
 .tl-table td:not(:nth-child(4)) {
   white-space: nowrap;
-}
-.tl-back {
-  margin-top: 28px;
 }
 @media (max-width: 700px) {
   .tl-table thead {

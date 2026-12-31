@@ -1,5 +1,5 @@
 import { motion, useScroll, useSpring } from 'motion/react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ClassResults } from '../components/ClassResults'
 import { Photo, PhotoPlaceholder } from '../components/Photo'
@@ -7,6 +7,8 @@ import { RaceDebrief } from '../components/RaceDebrief'
 import { Results } from '../components/Results'
 import { Reveal } from '../components/Reveal'
 import { StatGrid } from '../components/StatGrid'
+import { TimelineSection } from '../components/TimelineSection'
+import { WhatIf } from '../components/WhatIf'
 import { chapters, intro, type Chapter } from '../data/belgium'
 import { raceStats } from '../data/race'
 
@@ -57,16 +59,20 @@ function ChapterBlock({ c, index }: { c: Chapter; index: number }) {
 
 export default function Belgium() {
   const ref = useRef<HTMLDivElement>(null)
+  // התקלות שהורדו ב"מה אם", מסומנות גם על ציר הזמן
+  const [off, setOff] = useState<ReadonlySet<number>>(new Set())
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] })
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30 })
   const hardIndex = chapters.findIndex((c) => c.id === 'hard')
 
   return (
     <>
-      <section className="page-header belgium-header">
+      <TimelineSection off={off} />
+
+      <section className="section section--dark belgium-header" id="story">
         <div className="container">
           <span className="eyebrow">{intro.eyebrow}</span>
-          <h1 className="page-header__title">{intro.title}</h1>
+          <h2 className="section-title">{intro.title}</h2>
           <p className="lead">{intro.lead}</p>
           <ol className="belgium-toc">
             {chapters.map((c) => (
@@ -89,6 +95,7 @@ export default function Belgium() {
         </div>
 
         <RaceDebrief />
+        <WhatIf off={off} onChange={setOff} />
 
         <div className="container">
           {chapters.slice(hardIndex + 1).map((c, i) => (
