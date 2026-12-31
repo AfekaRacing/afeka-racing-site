@@ -958,6 +958,16 @@ div.cl-card {
   border-radius: var(--radius);
   background: #fff;
 }
+.cl-msg {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #e8f8f0;
+  font-size: 1rem;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .cl-codebox__n {
   font-size: 2.2rem;
   font-weight: 900;

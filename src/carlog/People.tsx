@@ -233,6 +233,10 @@ function CodeBox({ name, code }: { name: string; code: string }) {
         {code.slice(0, 4)} {code.slice(4)}
       </p>
       <p className="cl-hint">{t.people.codeNote}</p>
+      <p className="cl-hint">{t.people.preview}</p>
+      <p className="cl-msg" dir="rtl">
+        {text}
+      </p>
       <a className="btn btn--green" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
         {t.people.send}
       </a>
