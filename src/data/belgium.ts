@@ -21,7 +21,7 @@ export const intro = {
 
 // התוצאות, מוצגות אחרי המספרים של המרוץ (מקור: מצגת החשיפה לסטודנטים)
 export const results = [
-  { prefix: 'מקום', value: 13, label: 'מתוך 19 בקטגוריית Challenger' },
+  { prefix: 'מקום', value: 14, label: 'מתוך 24 בתחרות' },
   { prefix: 'מקום', value: 1, label: 'מבין 6 הקבוצות החדשות' },
   { prefix: 'בין', value: 11, label: 'הקבוצות הראשונות שעברו את מבחני הבטיחות' },
 ]

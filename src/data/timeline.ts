@@ -25,11 +25,11 @@ export const timelinePage = {
   statsLabel: 'המרוץ במספרים',
   // unit אחרי המספר, prefix לפניו
   stats: [
-    { value: '197', label: 'הקפות. מקום 14 מתוך 24 בכל התחרות, 13 מתוך 19 בקטגוריה שלנו' },
+    { value: '197', label: 'הקפות. מקום 14 מתוך 24' },
     { value: '16', label: 'עצירות' },
     { value: '297', unit: 'דק׳', label: 'אבדו בתקלות, מהן 116 בצמיגים ובכיוון' },
-    { value: '167', unit: 'דק׳', label: 'אבדו ב-3 טעינות' },
-    { value: '33', unit: 'דק׳', label: 'אבדו ב-5 החלפות נהג נפרדות' },
+    { value: '167', unit: 'דק׳', label: 'ב-3 טעינות, שנוצלו גם להחלפת נהג' },
+    { value: '33', unit: 'דק׳', label: 'ב-5 החלפות נהג נפרדות. 25 מהן חובה: לפי התקנון, החלפה נמשכת לפחות 5 דק׳' },
     { value: '6', prefix: 'מקום', label: 'בקטגוריה, בלי התקלות. לפי זמן בלבד: עוד בערך 60 הקפות' },
   ] as { value: string; label: string; unit?: string; prefix?: string }[],
   chart: {
