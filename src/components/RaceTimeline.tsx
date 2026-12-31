@@ -10,6 +10,7 @@ const EDGE = 4
 const MIN_WIDTH = 1240 - NAMES - EDGE
 const pct = (h: number) => ((h - START) / (END - START)) * 100
 const box = (from: number, to: number): CSSProperties => ({ left: `${pct(from)}%`, width: `${pct(Math.min(to, END)) - pct(from)}%` })
+const hasMore = (el: HTMLElement) => el.scrollWidth - el.clientWidth - el.scrollLeft > 8
 const isShort = (s: Stop) => s.to - s.from < 0.2
 
 function Labels({ items, height, up }: { items: Placed[]; height: number; up?: boolean }) {
@@ -40,11 +41,16 @@ export function RaceTimeline({ off }: { off: ReadonlySet<number> }) {
   const scroll = useRef<HTMLDivElement>(null)
   const tip = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(MIN_WIDTH)
+  // יש עוד מרוץ מימין למה שרואים (בטלפון)
+  const [more, setMore] = useState(false)
   const [hint, setHint] = useState<{ text: string; x: number; y: number } | null>(null)
 
   useLayoutEffect(() => {
     const el = scroll.current!
-    const measure = () => setWidth(Math.max(el.clientWidth - NAMES - EDGE, MIN_WIDTH))
+    const measure = () => {
+      setWidth(Math.max(el.clientWidth - NAMES - EDGE, MIN_WIDTH))
+      setMore(hasMore(el))
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -88,7 +94,7 @@ export function RaceTimeline({ off }: { off: ReadonlySet<number> }) {
   const hours = Array.from({ length: END - START + 1 }, (_, k) => k).filter((k) => width > 1500 || k % 2 === 0)
 
   return (
-    <>
+    <div className="tl__wrap">
       <div
         className="tl__scroll"
         ref={scroll}
@@ -98,7 +104,10 @@ export function RaceTimeline({ off }: { off: ReadonlySet<number> }) {
         onPointerMove={(e) => e.pointerType === 'mouse' && show(e)}
         onPointerLeave={(e) => e.pointerType === 'mouse' && setHint(null)}
         onPointerUp={show}
-        onScroll={() => setHint(null)}
+        onScroll={(e) => {
+          setHint(null)
+          setMore(hasMore(e.currentTarget))
+        }}
       >
         <div className="tl">
           <div className="tl__night" style={{ left: NAMES + px(START, 20), width: px(20, 31), top: above.height - 26 }}>
@@ -181,11 +190,24 @@ export function RaceTimeline({ off }: { off: ReadonlySet<number> }) {
           <Labels {...below} />
         </div>
       </div>
+      {more && (
+        <button
+          type="button"
+          className="tl__more"
+          style={{ top: above.height }}
+          aria-label={t.more}
+          onClick={() => scroll.current?.scrollBy({ left: scroll.current.clientWidth * 0.8, behavior: 'smooth' })}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      )}
       {hint && (
         <div className="tl__tip" ref={tip} role="status">
           {hint.text}
         </div>
       )}
-    </>
+    </div>
   )
 }

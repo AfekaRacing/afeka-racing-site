@@ -185,6 +185,40 @@
 }
 
 /* הזמן מתקדם משמאל לימין, גם באתר בעברית */
+.tl__wrap {
+  position: relative;
+}
+/* חץ: יש עוד מרוץ מימין. מופיע רק כשהגרף רחב מהמסך, ונעלם בסוף */
+.tl__more {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-top: 12px;
+  padding: 0;
+  border: 2px solid var(--dark);
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--dark);
+  box-shadow: 0 2px 10px rgba(20, 26, 23, 0.35);
+  cursor: pointer;
+}
+.tl__more svg {
+  width: 26px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tl__more svg {
+    animation: tl-more 1.4s ease-in-out infinite;
+  }
+}
+@keyframes tl-more {
+  50% {
+    transform: translateX(4px);
+  }
+}
 .tl__scroll {
   direction: ltr;
   overflow: auto hidden;
