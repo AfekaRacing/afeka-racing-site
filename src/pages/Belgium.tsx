@@ -7,6 +7,7 @@ import { RaceDebrief } from '../components/RaceDebrief'
 import { Results } from '../components/Results'
 import { Reveal } from '../components/Reveal'
 import { StatGrid } from '../components/StatGrid'
+import { TimelineSection } from '../components/TimelineSection'
 import { chapters, intro, type Chapter } from '../data/belgium'
 import { raceStats } from '../data/race'
 
@@ -63,10 +64,12 @@ export default function Belgium() {
 
   return (
     <>
-      <section className="page-header belgium-header">
+      <TimelineSection />
+
+      <section className="section section--dark belgium-header" id="story">
         <div className="container">
           <span className="eyebrow">{intro.eyebrow}</span>
-          <h1 className="page-header__title">{intro.title}</h1>
+          <h2 className="section-title">{intro.title}</h2>
           <p className="lead">{intro.lead}</p>
           <ol className="belgium-toc">
             {chapters.map((c) => (

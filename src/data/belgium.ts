@@ -21,7 +21,7 @@ export const intro = {
 
 // התוצאות, מוצגות אחרי המספרים של המרוץ (מקור: מצגת החשיפה לסטודנטים)
 export const results = [
-  { prefix: 'מקום', value: 13, label: 'מתוך 19 בקטגוריית Challenger' },
+  { prefix: 'מקום', value: 14, label: 'מתוך 24 בתחרות' },
   { prefix: 'מקום', value: 1, label: 'מבין 6 הקבוצות החדשות' },
   { prefix: 'בין', value: 11, label: 'הקבוצות הראשונות שעברו את מבחני הבטיחות' },
 ]
@@ -134,16 +134,16 @@ export const classResults = {
 }
 
 // סיכום קליל של ניתוח 24 השעות (מקור: ניתוח זמני ההקפות הרשמיים ויומן החלפות הנהג של הקבוצה).
-// breakdown: שעות מתוך 24, לפי סוג.
+// breakdown: שעות מתוך 24, לפי סוג, כמו בציר הזמן (timeline.ts): 297 דקות תקלות, 167 טעינה, 33 החלפות נהג נפרדות.
 export const raceDebrief = {
   eyebrow: 'ניתוח המרוץ',
   title: 'המכונית מהירה. התקלות עלו לנו כ-60 הקפות.',
   lead: 'עברנו על כל 197 ההקפות מגיליון הזמנים הרשמי. ככה התחלקו 24 השעות:',
   breakdown: [
     { label: 'נסיעה', hours: 15.7, tone: 'drive' },
-    { label: 'תקלות ועצירות לא מתוכננות', hours: 4.7, tone: 'fault' },
-    { label: 'טעינה', hours: 2.5, tone: 'charge' },
-    { label: 'החלפות נהג', hours: 1.0, tone: 'driver' },
+    { label: 'תקלות ועצירות לא מתוכננות', hours: 5, tone: 'fault' },
+    { label: 'טעינה', hours: 2.8, tone: 'charge' },
+    { label: 'החלפות נהג נפרדות', hours: 0.6, tone: 'driver' },
   ],
   points: [
     { title: 'הקצב לא ירד בלילה', text: 'גם בחושך נסענו בערך באותו קצב כמו אחר הצהריים.' },
