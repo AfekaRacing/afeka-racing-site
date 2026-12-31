@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { raceDebrief } from '../data/belgium'
 import { Reveal } from './Reveal'
 
@@ -37,6 +38,9 @@ export function RaceDebrief() {
             </Reveal>
           ))}
         </div>
+        <Link to="/belgium/24h" className="btn btn--green debrief__more">
+          {raceDebrief.timelineLink}
+        </Link>
       </div>
     </section>
   )
