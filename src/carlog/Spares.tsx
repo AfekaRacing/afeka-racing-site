@@ -39,7 +39,7 @@ export function SpareRow({ s, onOpen }: { s: SpareView; onOpen: (id: string) => 
 
 type CardProps = { entries: Entry[]; onOpen: (id: string) => void; onAdd: () => void; onAll: () => void; onBuy: () => void }
 
-export function CarSpares({ entries, onOpen, onAdd, onAll, onBuy }: CardProps) {
+export function CarSpares({ entries, view, onOpen, onAdd, onAll, onBuy }: CardProps & { view: boolean }) {
   const all = sparesOf(entries)
   const urgent = all.filter((s) => tagOf(s) || s.waiting.length > 0)
   const missing = all.filter((s) => s.qty === null || s.min === undefined).length
@@ -53,9 +53,11 @@ export function CarSpares({ entries, onOpen, onAdd, onAll, onBuy }: CardProps) {
       ))}
       {missing > 0 && <p className="cl-todo">{t.spares.noMin(missing)}</p>}
       <div className="cl-km__go">
-        <button type="button" className="btn btn--green" onClick={onAdd}>
-          {t.spares.add}
-        </button>
+        {!view && (
+          <button type="button" className="btn btn--green" onClick={onAdd}>
+            {t.spares.add}
+          </button>
+        )}
         {buy > 0 && (
           <button type="button" className="btn btn--ghost" onClick={onBuy}>
             {t.spares.buy} ({buy})

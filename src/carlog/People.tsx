@@ -1,8 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { carLog } from '../data/carLog'
 import { MAX_NAME } from './model'
-import { DEPTS, type Dept, type Person, type Role } from './team'
-import { login, type CarLogApi, type TeamAction } from './client'
+import { DEPTS, isFullName, type Dept, type Person, type Role } from './team'
+import { loadName, login, saveName, type CarLogApi, type TeamAction } from './client'
 import { isIOS } from './push'
 import { Sheet } from './Sheet'
 
@@ -10,24 +10,47 @@ const t = carLog.team
 export const deptLabel = (d: string) => carLog.forms.fault.main.find((f) => f.id === 'dept')!.options!.find((o) => o.id === d)?.label ?? d
 const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
-/** הקלדת הקוד האישי */
+/** שם מלא וקוד: אישי, או קוד המאסטר */
 export function LoginForm({ onKey }: { onKey: (token: string) => void }) {
+  const [name, setName] = useState(loadName)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const digits = code.replace(/\D/g, '').length
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (busy) return
+    if (!isFullName(name)) return setError(t.fullName)
     setBusy(true)
-    const r = await login(code)
+    const r = await login(code, name)
     setBusy(false)
-    if (r.token) onKey(r.token)
-    else setError(r.error ?? t.error)
+    if (r.token) {
+      saveName(name.trim())
+      onKey(r.token)
+    } else setError(r.error ?? t.error)
   }
   return (
     <form className="cl-paste" onSubmit={(e) => void submit(e)}>
       <p>{t.login.lead}</p>
       {isIOS && !standalone() && <p className="cl-todo">{t.login.ios}</p>}
+      <div className="cl-field">
+        <label htmlFor="cl-fullname">{t.login.name}</label>
+        <p id="cl-fullname-h" className="cl-hint">
+          {t.login.nameHint}
+        </p>
+        <input
+          id="cl-fullname"
+          type="text"
+          autoComplete="name"
+          maxLength={MAX_NAME}
+          aria-describedby="cl-fullname-h"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            setError('')
+          }}
+        />
+      </div>
       <div className="cl-field">
         <label htmlFor="cl-code">{t.login.label}</label>
         <input
@@ -37,7 +60,7 @@ export function LoginForm({ onKey }: { onKey: (token: string) => void }) {
           dir="ltr"
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={12}
+          maxLength={16}
           value={code}
           aria-invalid={!!error}
           onChange={(e) => {
@@ -51,53 +74,82 @@ export function LoginForm({ onKey }: { onKey: (token: string) => void }) {
           {error}
         </p>
       )}
-      <button type="submit" className="btn btn--green cl-submit" disabled={busy || code.replace(/\D/g, '').length !== 8}>
+      <button type="submit" className="btn btn--green cl-submit" disabled={busy || !name.trim() || (digits !== 8 && digits !== 12)}>
         {busy ? t.login.busy : t.login.button}
       </button>
     </form>
   )
 }
 
-/** למי שעדיין בקישור המשותף: כניסה עם קוד, או הקמת הצוות בפעם הראשונה */
-export function JoinCard({ api, name, onKey }: { api: CarLogApi; name: string; onKey: (token: string) => void }) {
-  const [v, setV] = useState(name)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+/** ההסבר שנפתח בכניסה הראשונה מכל טלפון */
+export function Welcome({ onClose }: { onClose: () => void }) {
   return (
-    <details className="cl-card cl-info">
-      <summary>{api.setup ? t.first.title : t.login.title}</summary>
-      {!api.setup ? (
+    <Sheet title={t.welcome.title} onClose={onClose}>
+      <ul className="cl-steps">
+        {t.welcome.steps.map((s) => (
+          <li key={s.title}>
+            <span aria-hidden="true">{s.icon}</span>
+            <p>
+              <strong>{s.title}</strong>
+              {s.text}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn btn--green cl-submit" onClick={onClose}>
+        {t.welcome.button}
+      </button>
+    </Sheet>
+  )
+}
+
+/** המסך הראשון של מי שהגיע בקישור הצוות: קוד אישי, או אורח */
+export function Gate({ onKey, onGuest }: { onKey: (token: string) => void; onGuest: (name: string) => void }) {
+  const [name, setName] = useState(loadName)
+  const [error, setError] = useState('')
+  return (
+    <>
+      <div className="cl-card">
+        <h2>{t.login.title}</h2>
         <LoginForm onKey={onKey} />
-      ) : (
+      </div>
+      <details className="cl-card cl-info">
+        <summary>{t.guest.title}</summary>
         <form
           className="cl-paste"
           onSubmit={(e) => {
             e.preventDefault()
-            if (busy) return
-            setBusy(true)
-            void api.team({ act: 'first', name: v }).then((r) => {
-              setBusy(false)
-              if (r.token) onKey(r.token)
-              else setError(r.error ?? t.error)
-            })
+            if (isFullName(name)) onGuest(name.trim())
+            else setError(t.fullName)
           }}
         >
-          <p>{t.first.lead}</p>
+          <p>{t.guest.lead}</p>
           <div className="cl-field">
-            <label htmlFor="cl-first">{t.first.label}</label>
-            <input id="cl-first" type="text" maxLength={MAX_NAME} value={v} onChange={(e) => setV(e.target.value)} />
+            <label htmlFor="cl-guest">{t.login.name}</label>
+            <input
+              id="cl-guest"
+              type="text"
+              autoComplete="name"
+              maxLength={MAX_NAME - 7}
+              value={name}
+              aria-invalid={!!error}
+              onChange={(e) => {
+                setName(e.target.value)
+                setError('')
+              }}
+            />
           </div>
           {error && (
             <p className="cl-error" role="alert">
               {error}
             </p>
           )}
-          <button type="submit" className="btn btn--green cl-submit" disabled={busy || v.trim().length < 2}>
-            {t.first.button}
+          <button type="submit" className="btn btn--ghost" disabled={!name.trim()}>
+            {t.guest.button}
           </button>
         </form>
-      )}
-    </details>
+      </details>
+    </>
   )
 }
 
@@ -117,6 +169,7 @@ function RoleFields({ api, v, onChange }: { api: CarLogApi; v: Form; onChange: (
                 <input type="radio" name="cl-role" checked={v.role === r} onChange={() => onChange({ ...v, role: r })} />
                 <span>
                   <strong>{t.roles[r]}</strong>
+                  <small>{t.roleNotes[r]}</small>
                 </span>
               </label>
             ))}
@@ -192,13 +245,14 @@ function CodeBox({ name, code }: { name: string; code: string }) {
 
 export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () => void; onLogout: () => void }) {
   const me = api.me!
-  const manager = me.role !== 'member'
+  const manager = me.role === 'lead' || me.role === 'system'
   const blank: Form = { role: 'member', depts: me.role === 'lead' && me.depts.length === 1 ? me.depts : [] }
   const [form, setForm] = useState<(Form & { name: string }) | null>(null)
   const [edit, setEdit] = useState<(Form & { id: string }) | null>(null)
   const [openId, setOpenId] = useState('')
   const [code, setCode] = useState<{ name: string; code: string } | null>(null)
   const [backupKey, setBackupKey] = useState('')
+  const [master, setMaster] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -210,6 +264,7 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
     if (r.error) return setError(r.error)
     if (r.code) setCode({ name, code: r.code })
     if (r.backupKey) setBackupKey(r.backupKey)
+    if (r.master) setMaster(r.master)
     setForm(null)
     setEdit(null)
     if (a.act !== 'code') setOpenId('')
@@ -287,6 +342,7 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
           >
             <div className="cl-field">
               <label htmlFor="cl-pname">{t.people.name}</label>
+              <p className="cl-hint">{t.people.nameHint}</p>
               <input id="cl-pname" type="text" autoComplete="off" maxLength={MAX_NAME} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>
             <RoleFields api={api} v={form} onChange={(v) => setForm({ ...form, ...v })} />
@@ -307,6 +363,21 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
             <ul className="cl-list">{ps.map((p) => row(p, label))}</ul>
           </section>
         ))}
+      {me.role === 'system' && (
+        <section className="cl-lockbox">
+          <h3 className="cl-sub">{t.master.title}</h3>
+          <p>{t.master.lead}</p>
+          {master && (
+            <div className="cl-codebox" role="status">
+              <p>{t.master.fresh}</p>
+              <p className="cl-codebox__n" dir="ltr">
+                {master.replace(/(\d{4})(?=\d)/g, '$1 ')}
+              </p>
+            </div>
+          )}
+          <Sure key={master} label={t.master.change} text={t.master.sure} yes={t.master.yes} busy={busy} onYes={() => void run({ act: 'master' })} />
+        </section>
+      )}
       {me.role === 'system' && (
         <section className="cl-lockbox">
           <h3 className="cl-sub">{t.lock.title}</h3>

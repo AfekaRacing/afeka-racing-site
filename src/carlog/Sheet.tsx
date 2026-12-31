@@ -560,7 +560,7 @@ export function NewReport({ api, by, first, onClose, onChangeName, onSaved }: Ne
     return (
       <Sheet title={t.ui.reportTitle} onClose={onClose}>
         <div className="cl-kinds">
-          {REPORTS.map((k) => (
+          {REPORTS.filter((k) => me?.role !== 'guest' || k.kind === 'fault' || k.kind === 'note').map((k) => (
             <button key={k.add} type="button" className={`cl-kind cl-kind--${k.kind}`} onClick={() => setDraft(fresh(k.kind, k.data))}>
               <span aria-hidden="true">{k.icon}</span>
               <strong>{k.add}</strong>

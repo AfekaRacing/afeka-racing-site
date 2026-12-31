@@ -991,3 +991,26 @@ div.cl-card {
   background: var(--dark);
   color: #fff;
 }
+.cl-help {
+  justify-self: start;
+}
+.cl-steps {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.cl-steps li {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: 10px;
+  font-size: 1.05rem;
+}
+.cl-steps span {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.cl-steps strong {
+  display: block;
+}

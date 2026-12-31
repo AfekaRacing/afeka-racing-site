@@ -9,6 +9,8 @@ const IDLE = 30 * 60_000
 const KEY = 'carlog.key'
 const NAME = 'carlog.name'
 const DRAFT = 'carlog.draft'
+const AS_GUEST = 'carlog.guest'
+const WELCOME = 'carlog.welcome'
 
 const read = (k: string) => {
   try {
@@ -47,6 +49,11 @@ export const linkEntry = () => new URLSearchParams(window.location.hash.slice(1)
 export const saveKey = (k: string) => store(KEY, k)
 export const loadName = () => read(NAME)
 export const saveName = (n: string) => store(NAME, n)
+/** האם בחרו בטלפון הזה להיכנס כאורח */
+export const loadGuest = () => !!read(AS_GUEST)
+export const saveGuest = (on: boolean) => store(AS_GUEST, on ? '1' : '')
+export const sawWelcome = () => !!read(WELCOME)
+export const saveWelcome = () => store(WELCOME, '1')
 
 export type Draft = { id: string; kind: Kind; data: Data }
 export const saveDraft = (d: Draft | null) => store(DRAFT, d ? JSON.stringify(d) : '')
@@ -76,7 +83,8 @@ type Json = {
   next?: number | null
   me?: Actor | null
   people?: Person[]
-  setup?: boolean
+  guest?: boolean
+  master?: string
   locked?: boolean
   token?: string
   code?: string
@@ -93,16 +101,15 @@ async function request(key: string, query = '', body?: unknown, timeout = 20_000
 }
 
 export type TeamAction =
-  | { act: 'first'; name: string }
   | { act: 'add'; name: string; depts: Dept[]; role: Role }
   | { act: 'edit'; id: string; depts: Dept[]; role: Role }
   | { act: 'code' | 'leave'; id: string }
-  | { act: 'lock' | 'unlock' | 'logout' }
+  | { act: 'lock' | 'unlock' | 'logout' | 'master' }
 
 /** כניסה עם קוד: לא צריך קישור */
-export async function login(code: string): Promise<{ token?: string; error?: string }> {
+export async function login(code: string, name: string): Promise<{ token?: string; error?: string }> {
   try {
-    const { json } = await request('', '', { login: code })
+    const { json } = await request('', '', { login: code, name })
     return { token: json.token, error: json.error }
   } catch {
     return { error: t.team.error }
@@ -124,7 +131,7 @@ export function useCarLog(key: string) {
   const [backup, setBackup] = useState<string | null>(null)
   const [me, setMe] = useState<Actor | null>(null)
   const [people, setPeople] = useState<Person[]>([])
-  const [setup, setSetup] = useState(false)
+  const [guest, setGuest] = useState(false)
   const [locked, setLocked] = useState(false)
   const [syncedAt, setSyncedAt] = useState<Date | null>(null)
   const [live, setLive] = useState<'on' | 'offline' | 'paused'>('on')
@@ -145,7 +152,7 @@ export function useCarLog(key: string) {
       setBackup(json.backup ?? null)
       setMe(json.me ?? null)
       setPeople(json.people ?? [])
-      setSetup(!!json.setup)
+      setGuest(!!json.guest)
       setLocked(!!json.locked)
       setSyncedAt(new Date())
       setLive('on')
@@ -283,6 +290,6 @@ export function useCarLog(key: string) {
     [key],
   )
 
-  return { me, people, setup, locked, team, phase, entries, backup, everything, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
+  return { me, people, guest, locked, team, phase, entries, backup, everything, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
 }
 export type CarLogApi = ReturnType<typeof useCarLog>

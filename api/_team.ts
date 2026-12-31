@@ -2,14 +2,13 @@
 // הצוות של ספר הרכב: אנשים, קודים חד-פעמיים, כניסה אישית והתראות על משימות.
 // במסד הנתונים נשמרים רק גיבובים של קודים ושל כניסות, ולכן מי שרואה אותו לא יכול להתחבר בשם מישהו.
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { dayIn, DEPTS, mayAssign, ROLES, tasksOf, type Actor, type Dept, type Person, type Role } from '../src/carlog/team.js'
+import { cleanName, dayIn, DEPTS, isFullName, mayAssign, ROLES, tasksOf, type Actor, type Dept, type Person, type Role } from '../src/carlog/team.js'
 import { MAX_NAME, sameName, UUID, type Data, type Entry } from '../src/carlog/model.js'
 import { carLog as t } from '../src/data/carLog.js'
 import type { Query } from './_carlog.js'
 
-/** מי פנה לשרת. actor null: הקישור המשותף או קישור הגיבוי. */
-export type Access = { actor: Actor | null; backup?: boolean; token?: string }
-export const GUEST: Access = { actor: null }
+/** מי פנה לשרת. actor null: הקישור המשותף או קישור הגיבוי. guest: הקישור המשותף, אחרי שהצוות הוקם. */
+export type Access = { actor: Actor | null; guest?: boolean; backup?: boolean; token?: string }
 type Reply = { status: number; body: unknown }
 
 const CODE_HOURS = 24
@@ -40,6 +39,7 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
     )`)
     await q(`create table if not exists ${table}_codes (hash text primary key, person uuid not null, until timestamptz not null)`)
     await q(`create table if not exists ${table}_access (token text primary key, person uuid, at timestamptz not null default now())`)
+    await q(`create table if not exists ${table}_master (id int primary key default 1 check (id = 1), hash text not null, at timestamptz not null default now())`)
     await q(`create table if not exists ${table}_tries (at timestamptz not null default now())`)
     await q(`create table if not exists ${table}_reminders (day text primary key)`)
   }
@@ -53,6 +53,10 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
     joined: !!r.joined,
   })
   const people = async () => (await q(`select id, name, depts, role, active, joined from ${table}_people order by name`)).map(toPerson)
+
+  /** מי שמגיע בקישור המשותף. מרגע שיש קוד מאסטר הוא אורח. לפני כן הוא עובד כמו קודם. */
+  const shared = async (): Promise<Access | null> =>
+    (await locked()) ? null : { actor: null, guest: (await q(`select 1 from ${table}_master`)).length > 0 }
 
   /** הקישור המשותף נעול מרגע שיש קישור גיבוי נפרד. שורה בלי אדם היא קישור הגיבוי. */
   const locked = async () => (await q(`select 1 from ${table}_access where person is null`)).length > 0
@@ -77,22 +81,59 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
     return token
   }
 
-  async function login(raw: unknown): Promise<Reply> {
+  /** כניסה עם שם מלא וקוד: 8 ספרות הוא קוד אישי, 12 ספרות הוא קוד המאסטר */
+  async function login(raw: unknown, rawName: unknown): Promise<Reply> {
     const code = typeof raw === 'string' ? raw.replace(/[\s-]/g, '') : ''
-    if (!/^\d{8}$/.test(code)) return bad(w.badCode)
+    const name = typeof rawName === 'string' ? cleanName(rawName) : ''
+    if (!/^(\d{8}|\d{12})$/.test(code)) return bad(w.badCode)
     const [n] = await q(`select count(*) as n from ${table}_tries where at > now() - interval '1 hour'`)
     if (Number(n.n) >= MAX_TRIES) return bad(w.tooMany, 429)
-    // המחיקה היא מה שהופך את הקוד לחד-פעמי, גם אם שניים מנסים יחד
-    const [r] = await q(
-      `delete from ${table}_codes c using ${table}_people p where c.hash = $1 and c.until > $2 and p.id = c.person and p.active returning c.person`,
-      [codeHash(code), now().toISOString()],
-    )
-    if (!r) {
+    const wrong = async () => {
       await q(`delete from ${table}_tries where at < now() - interval '1 hour'`)
       await q(`insert into ${table}_tries default values`)
       return bad(w.badCode, 403)
     }
+    if (code.length === 12) {
+      if (!(await q(`select 1 from ${table}_master where hash = $1`, [codeHash(code)])).length) return wrong()
+      if (!isFullName(name)) return bad(w.fullName)
+      return { status: 200, body: { token: await open(await boss(name)) } }
+    }
+    const args = [codeHash(code), now().toISOString()]
+    const [who] = await q(`select p.id, p.joined from ${table}_codes c join ${table}_people p on p.id = c.person where c.hash = $1 and c.until > $2 and p.active`, args)
+    if (!who) return wrong()
+    if (!who.joined) {
+      // בכניסה הראשונה נשמר השם שהסטודנט כתב. אחר כך הוא קבוע, כי הרשומות שלו שמורות בשם הזה.
+      if (!isFullName(name)) return bad(w.fullName)
+      if ((await people()).some((p) => p.active && p.id !== who.id && sameName(p.name, name))) return bad(w.nameTaken)
+    }
+    // המחיקה היא מה שהופך את הקוד לחד-פעמי, גם אם שניים מנסים יחד
+    const [r] = await q(`delete from ${table}_codes where hash = $1 and until > $2 returning person`, args)
+    if (!r) return wrong()
+    if (!who.joined) await q(`update ${table}_people set name = $2 where id = $1`, [who.id, name])
     return { status: 200, body: { token: await open(String(r.person)) } }
+  }
+
+  /** מי שנכנס עם קוד המאסטר הוא מהנדס מערכת. מי שכבר רשום בשם הזה חוזר לרשומה שלו. */
+  async function boss(name: string): Promise<string> {
+    const same = (await people()).filter((p) => sameName(p.name, name))
+    const old = same.find((p) => p.active) ?? same[0]
+    if (old) {
+      await q(`update ${table}_people set role = 'system', active = true where id = $1`, [old.id])
+      return old.id
+    }
+    const id = randomUUID()
+    await q(`insert into ${table}_people (id, name, depts, role, added_by) values ($1, $2, '', 'system', 'קוד מאסטר')`, [id, name])
+    return id
+  }
+
+  /** יוצר קוד מאסטר. הקוד חוזר פעם אחת בלבד, ובמסד נשמר רק גיבוב שלו. */
+  async function newMaster(replace: boolean): Promise<string | null> {
+    const code = Array.from({ length: 12 }, () => randomInt(0, 10)).join('')
+    const made = await q(
+      `insert into ${table}_master (hash) values ($1) on conflict (id) do ${replace ? 'update set hash = excluded.hash, at = now()' : 'nothing'} returning id`,
+      [codeHash(code)],
+    )
+    return made.length ? code : null
   }
 
   async function newCode(person: string) {
@@ -112,17 +153,11 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
     const name = typeof b.name === 'string' ? b.name.trim().replace(/\s+/g, ' ') : ''
     const goodName = name.length >= 2 && name.length <= MAX_NAME
 
-    if (b.act === 'first') {
-      // ההקמה: פעם אחת בלבד, כל עוד אין מהנדס מערכת
-      if (!goodName) return bad(w.badName)
-      if (all.some((p) => sameName(p.name, name))) return bad(w.nameTaken)
-      const id = randomUUID()
-      const made = await q(
-        `insert into ${table}_people (id, name, depts, role, added_by)
-         select $1::uuid, $2::text, '', 'system', $2::text where not exists (select 1 from ${table}_people where role = 'system' and active) returning id`,
-        [id, name],
-      )
-      return made.length ? { status: 200, body: { token: await open(id) } } : bad(w.alreadySet, 403)
+    if (b.act === 'master') {
+      // הקוד הראשון נוצר פעם אחת, מיד אחרי ההעלאה. מאז רק מהנדס מערכת מחליף אותו.
+      const system = actor?.role === 'system'
+      const code = system || (!actor && !who.guest) ? await newMaster(system) : null
+      return code ? { status: 200, body: { master: code } } : bad(w.onlySystem, 403)
     }
     if (!actor) return bad(w.needLogin, 403)
     if (b.act === 'logout') {
@@ -140,8 +175,8 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
       if (!goodName) return bad(w.badName)
       if (!depts || !role || (role !== 'system' && !depts.length)) return bad(w.badDepts)
       if (!mine({ role, depts })) return bad(w.notYours, 403)
+      if (all.some((p) => p.active && sameName(p.name, name))) return bad(w.nameTaken)
       const old = all.find((p) => sameName(p.name, name))
-      if (old?.active) return bad(w.nameTaken)
       if (old && !mine(old)) return bad(w.notYours, 403)
       if (all.length >= MAX_PEOPLE) return bad(w.full, 507)
       const id = old?.id ?? randomUUID()
@@ -188,7 +223,7 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
 
   async function view(who: Access) {
     if (who.actor) return { me: who.actor, people: await people(), ...(who.actor.role === 'system' && { locked: await locked() }) }
-    return { me: null, setup: !(await q(`select 1 from ${table}_people where role = 'system' and active`)).length }
+    return { me: null, guest: !!who.guest }
   }
 
   /** מי שכבר נכנס עם קוד: אי אפשר לרשום בשמו דרך הקישור המשותף */
@@ -248,5 +283,5 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
     return nothing
   }
 
-  return { create, people, locked, enter, login, write, view, taken, assignee, taskNews, remind }
+  return { create, people, shared, enter, login, write, view, taken, assignee, taskNews, remind }
 }

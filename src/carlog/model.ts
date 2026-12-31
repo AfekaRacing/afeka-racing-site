@@ -64,7 +64,7 @@ const OPTIONS: Record<string, string[]> = {
   progress: ['todo', 'moving', 'stuck', 'done', 'approved'],
   severity: ['S1', 'S2', 'S3'],
   status: ['open', 'working', 'waiting', 'closed'],
-  dept: ['mechanical', 'electric', 'telemetry', 'shell'],
+  dept: ['mechanical', 'electric', 'telemetry', 'shell', 'strategy'],
   by: ['km', 'odo', 'laps'],
   purpose: ['test', 'training', 'demo', 'race'],
   slot: [...SLOTS],

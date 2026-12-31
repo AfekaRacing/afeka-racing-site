@@ -4,8 +4,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { CARD_ID, carState, changedFields, check, checkParts, isCommon, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry, type LogRow, type PhotoRow } from '../src/carlog/model.js'
 
-import { createTeam, GUEST, type Access } from './_team.js'
-import { allowed, signed } from '../src/carlog/team.js'
+import { createTeam, type Access } from './_team.js'
+import { allowed, guestActor, signed } from '../src/carlog/team.js'
 import { carLog as t } from '../src/data/carLog.js'
 
 export type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
@@ -300,11 +300,13 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
   }
 
   async function write(raw: unknown, who: Access): Promise<Reply> {
-    const { actor } = who
+    // לאורח יש רק השם שכתב. הוא מסומן כאורח, ולא מקבל זהות של אדם מהצוות.
+    const typed = raw && typeof raw === 'object' && 'by' in raw && typeof raw.by === 'string' ? raw.by.trim() : ''
+    const actor = who.actor ?? (who.guest && typed.length >= 2 ? guestActor(typed) : null)
     // מי שנכנס עם קוד: השם נקבע בשרת, ולא לפי מה שהטלפון שלח
     const body = actor && raw && typeof raw === 'object' ? { ...raw, by: actor.name } : raw
     if (body && typeof body === 'object' && 'team' in body) return team.write(body.team, who)
-    if (!actor && body && typeof body === 'object' && 'by' in body && (await team.taken(body.by))) return { status: 403, body: { error: t.team.taken } }
+    if (!who.actor && (await team.taken(typed.replace(/\s*\(אורח\)/g, '')))) return { status: 403, body: { error: t.team.taken } }
     if (body && typeof body === 'object' && 'photo' in body) return writePhoto(body)
     if (body && typeof body === 'object' && 'push' in body) return writePush(body, who)
     if (body && typeof body === 'object' && 'backup' in body) {
@@ -398,7 +400,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     // כניסה עם קוד ותזכורת יומית לא צריכות קישור. שתיהן מוגנות בתוך createTeam.
     if (req.method === 'POST' && req.body && typeof req.body === 'object' && 'login' in req.body) {
       await setup()
-      return team.login(req.body.login)
+      return team.login(req.body.login, 'name' in req.body ? req.body.name : '')
     }
     if (req.method === 'GET' && req.params.remind) {
       await setup()
@@ -408,7 +410,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     if (!shared && !/^[pb]_[\w-]{43}$/.test(req.key)) return { status: 401, body: { error: 'הקישור לא תקף' } }
     if (req.method !== 'GET' && req.method !== 'POST') return { status: 405, body: { error: 'פעולה לא מוכרת' } }
     await setup()
-    const who = shared ? ((await team.locked()) ? null : GUEST) : await team.enter(req.key)
+    const who = shared ? await team.shared() : await team.enter(req.key)
     if (!who) return { status: 401, body: { error: 'הקישור לא תקף' } }
     if (who.backup) {
       // קישור הגיבוי קורא הכל, ולא רושם כלום מלבד מתי נשמר גיבוי

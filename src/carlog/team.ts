@@ -1,13 +1,22 @@
 // ספר הרכב: מי רשאי לעשות מה. אותו קוד רץ בדף (כדי להסתיר כפתורים) ובשרת (כדי שאי אפשר יהיה לעקוף).
-import { changedFields, core, idsIn, needsApproval, photosOf, sameName, SHARED, CARD, type CardGroup, type Data, type Entry, type FieldError, type Kind, type Slot } from './model.js'
+import { changedFields, core, idsIn, needsApproval, photosOf, sameName, SHARED, CARD, type CardGroup, type Data, type Entry, type FieldError, type Kind, type Slot, MAX_NAME } from './model.js'
 
-export const DEPTS = ['mechanical', 'electric', 'telemetry', 'shell'] as const
+export const DEPTS = ['mechanical', 'electric', 'telemetry', 'shell', 'strategy'] as const
 export type Dept = (typeof DEPTS)[number]
 /** member: סטודנט. lead: ראש צוות. system: מהנדס המערכת. */
 export const ROLES = ['member', 'lead', 'system'] as const
 export type Role = (typeof ROLES)[number]
 export type Person = { id: string; name: string; depts: Dept[]; role: Role; active: boolean; /** האם התחבר אי פעם */ joined: boolean }
-export type Actor = Pick<Person, 'id' | 'name' | 'depts' | 'role'>
+export type Actor = Pick<Person, 'id' | 'name' | 'depts'> & { role: Role | 'guest' }
+
+/** אורח: מי שנכנס בקישור הצוות בלי קוד אישי. השם שלו לא מאומת, ולכן הוא מסומן בכל רשומה. */
+const GUEST_MARK = ' (אורח)'
+export const guestActor = (name: string): Actor => ({ id: 'guest', name: name.replace(/\s*\(אורח\)/g, '').trim() + GUEST_MARK, depts: [], role: 'guest' })
+const GUEST_KINDS: Kind[] = ['fault', 'note']
+
+/** שם מלא: לפחות שתי מילים, של שתי אותיות ומעלה */
+export const cleanName = (s: string) => s.trim().replace(/\s+/g, ' ')
+export const isFullName = (s: string) => /^\p{L}[^\s]+( [^\s]+)* \p{L}[^\s]+$/u.test(cleanName(s)) && cleanName(s).length <= MAX_NAME
 
 /** לאיזה תחום שייך כל סוג רכיב. null: כל תחום. זו חלוקה התחלתית שהצוות צריך לאשר. */
 export const SLOT_DEPT: Record<Slot, Dept | null> = {
@@ -42,6 +51,10 @@ export function rightsOf(actor: Actor | null, e: Pick<Entry, 'kind' | 'data' | '
   }
   if (actor.role === 'system') return { details: true, treat: true, close: true, cancel: true }
   const own = sameName(e.createdBy, actor.name)
+  if (actor.role === 'guest') {
+    const mine = own && GUEST_KINDS.includes(kind)
+    return { details: mine, treat: false, close: false, cancel: mine }
+  }
   const depts = deptsOf(kind, data, entries)
   const mine = depts.some((x) => actor.depts.includes(x as Dept))
   const lead = actor.role === 'lead' && (mine || !depts.length)
@@ -56,7 +69,7 @@ export function rightsOf(actor: Actor | null, e: Pick<Entry, 'kind' | 'data' | '
 export const mayCard = (actor: Actor | null, group: CardGroup) =>
   !actor || actor.role === 'system' || ((DEPTS as readonly string[]).includes(group) ? actor.depts.includes(group as Dept) : actor.role === 'lead')
 
-export const mayAssign = (actor: Actor | null) => !!actor && actor.role !== 'member'
+export const mayAssign = (actor: Actor | null) => actor?.role === 'lead' || actor?.role === 'system'
 
 /** תקלה משביתה יורדת רק באישור. מי שמחובר בשמו, האישור נרשם על שמו ולא בכתיבה חופשית. */
 export const signed = (kind: Kind, prev: Data | null, next: Data, actor: Actor | null): Data =>
@@ -75,6 +88,7 @@ export function allowed(kind: Kind, prev: Entry | null, next: Data, actor: Actor
     return groups.every((g) => mayCard(actor, g)) ? [] : no('את הפרטים האלה מעדכן רק התחום שלהם. פרטים כלליים ובטיחות מעדכנים ראשי הצוותים.')
   }
   if (!prev) {
+    if (actor.role === 'guest') return GUEST_KINDS.includes(kind) ? [] : no('אורח יכול לדווח על תקלה או לכתוב הערה. לשאר נכנסים עם קוד אישי.')
     if (['fault', 'trip', 'note'].includes(kind)) return [] // כל אחד יכול לדווח על מה שהוא רואה
     const r = rightsOf(actor, { kind, data: next, createdBy: '' }, entries)
     if (kind === 'task') return r.details ? [] : no('משימות פותחים ראשי צוותים, בתחום שלהם')
