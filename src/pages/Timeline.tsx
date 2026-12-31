@@ -1,12 +1,14 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RaceTimeline } from '../components/RaceTimeline'
 import { range } from '../components/timelineMath'
+import { WhatIf } from '../components/WhatIf'
 import { stops, timelinePage as page, type StopKind } from '../data/timeline'
 import '../styles/timeline.css'
 
 // ציר הזמן של 24 השעות בזולדר. כל הטקסטים והנתונים ב-src/data/timeline.ts
 export default function Timeline() {
+  const [off, setOff] = useState<ReadonlySet<number>>(new Set())
   useEffect(() => {
     const title = document.title
     const meta = document.querySelector('meta[name="description"]')
@@ -43,7 +45,13 @@ export default function Timeline() {
 
       <section className="section--white tl-section on-light" aria-labelledby="tl-title">
         <h2 id="tl-title">{page.chart.title}</h2>
-        <ul className="tl-legend">
+        <p className="tl-note">
+          {page.chart.how} <span className="tl-hover">{page.chart.hover}</span>
+          <span className="tl-touch">{page.chart.touch}</span>
+        </p>
+        <div className="tl-legend">
+          <h3>{page.chart.legend}</h3>
+          <ul>
           <li>
             <i className="tl__k--drive" />
             {page.chart.drive}
@@ -54,14 +62,19 @@ export default function Timeline() {
               {page.kinds[k]}
             </li>
           ))}
-        </ul>
-        <p className="tl-note">
-          {page.chart.how} <span className="tl-hover">{page.chart.hover}</span>
-          <span className="tl-touch">{page.chart.touch}</span>
-        </p>
-        <RaceTimeline />
+          {([['dot', page.chart.dot], ['best', page.chart.best], ['battery', page.chart.batteryKey], ['night', page.chart.nightKey]] as const).map(([k, label]) => (
+            <li key={k}>
+              <i className={`tl-key--${k}`} />
+              {label}
+            </li>
+          ))}
+          </ul>
+        </div>
+        <RaceTimeline off={off} />
         <p className="tl-note">{page.chart.source}</p>
       </section>
+
+      <WhatIf off={off} onChange={setOff} />
 
       <section className="section on-light" aria-labelledby="tl-stops">
         <div className="container">

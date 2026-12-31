@@ -35,7 +35,8 @@ function Labels({ items, height, up }: { items: Placed[]; height: number; up?: b
 }
 
 // ציר הזמן של המרוץ. הזמן מתקדם משמאל לימין. הנתונים ב-src/data/timeline.ts
-export function RaceTimeline() {
+// off: שעות ההתחלה של תקלות שהורדו ב"מה אם"
+export function RaceTimeline({ off }: { off: ReadonlySet<number> }) {
   const scroll = useRef<HTMLDivElement>(null)
   const tip = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(MIN_WIDTH)
@@ -112,7 +113,7 @@ export function RaceTimeline() {
             {stops.map((s) => (
               <i
                 key={s.from}
-                className={`tl__k--${s.kind}`}
+                className={`tl__k--${s.kind}${off.has(s.from) ? ' is-off' : ''}`}
                 data-t={`${range(s.from, s.to)} ${s.title}. ${t.stood} ${s.minutes} ${t.min}`}
                 style={box(s.from, s.to)}
               />

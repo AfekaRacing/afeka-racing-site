@@ -134,7 +134,7 @@ export const classResults = {
 }
 
 // סיכום קליל של ניתוח 24 השעות (מקור: ניתוח זמני ההקפות הרשמיים ויומן החלפות הנהג של הקבוצה).
-// breakdown: שעות מתוך 24, לפי סוג.
+// breakdown: שעות מתוך 24, לפי סוג, כמו בציר הזמן (timeline.ts): 297 דקות תקלות, 167 טעינה, 33 החלפות נהג נפרדות.
 export const raceDebrief = {
   eyebrow: 'ניתוח המרוץ',
   title: 'המכונית מהירה. התקלות עלו לנו כ-60 הקפות.',
@@ -142,9 +142,9 @@ export const raceDebrief = {
   timelineLink: 'ציר הזמן המלא: כל הקפה וכל עצירה',
   breakdown: [
     { label: 'נסיעה', hours: 15.7, tone: 'drive' },
-    { label: 'תקלות ועצירות לא מתוכננות', hours: 4.7, tone: 'fault' },
-    { label: 'טעינה', hours: 2.5, tone: 'charge' },
-    { label: 'החלפות נהג', hours: 1.0, tone: 'driver' },
+    { label: 'תקלות ועצירות לא מתוכננות', hours: 5, tone: 'fault' },
+    { label: 'טעינה', hours: 2.8, tone: 'charge' },
+    { label: 'החלפות נהג נפרדות', hours: 0.6, tone: 'driver' },
   ],
   points: [
     { title: 'הקצב לא ירד בלילה', text: 'גם בחושך נסענו בערך באותו קצב כמו אחר הצהריים.' },
