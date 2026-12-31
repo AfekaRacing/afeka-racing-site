@@ -1,22 +1,21 @@
+import { useState } from 'react'
 import { RaceTimeline } from './RaceTimeline'
 import { range } from './timelineMath'
+import { WhatIf } from './WhatIf'
 import { stops, timelinePage as page, type StopKind } from '../data/timeline'
 import '../styles/timeline.css'
 
 // ראש עמוד בלגיה: ציר הזמן של 24 השעות. כל הטקסטים והנתונים ב-src/data/timeline.ts
-export function TimelineSection({ off }: { off: ReadonlySet<number> }) {
+export function TimelineSection() {
+  // התקלות שהורדו ב"מה אם", מסומנות גם על הציר
+  const [off, onChange] = useState<ReadonlySet<number>>(new Set())
   return (
     <>
       <section className="page-header tl-header">
         <div className="tl-header__in">
-          <div>
-            <span className="eyebrow">{page.eyebrow}</span>
-            <h1 className="page-header__title">{page.title}</h1>
-            <p className="lead">{page.lead}</p>
-          </div>
-          <a href="#story" className="btn btn--primary">
-            {page.toStory} <span aria-hidden>↓</span>
-          </a>
+          <span className="eyebrow">{page.eyebrow}</span>
+          <h1 className="page-header__title">{page.title}</h1>
+          <p className="lead">{page.lead}</p>
         </div>
       </section>
 
@@ -42,11 +41,14 @@ export function TimelineSection({ off }: { off: ReadonlySet<number> }) {
           ))}
           </ul>
         </div>
+        <RaceTimeline off={off} />
+        <a href="#story" className="btn btn--primary tl-to-story">
+          {page.toStory} <span aria-hidden>↓</span>
+        </a>
         <p className="tl-note tl-note--top">
           {page.chart.how} <span className="tl-hover">{page.chart.hover}</span>
           <span className="tl-touch">{page.chart.touch}</span>
         </p>
-        <RaceTimeline off={off} />
         <p className="tl-note">{page.chart.source}</p>
         <details className="tl-stops">
           <summary>{page.table.title}</summary>
@@ -81,6 +83,8 @@ export function TimelineSection({ off }: { off: ReadonlySet<number> }) {
           </table>
         </details>
       </section>
+
+      <WhatIf off={off} onChange={onChange} />
 
       <section className="section--dark tl-stats" aria-label={page.statsLabel}>
         <div className="container">

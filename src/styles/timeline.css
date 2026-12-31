@@ -14,15 +14,10 @@
 }
 
 .tl-header {
-  padding-top: calc(var(--header-h) + 24px);
-  padding-bottom: 24px;
+  padding-top: calc(var(--header-h) + 16px);
+  padding-bottom: 16px;
 }
 .tl-header__in {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px 32px;
   padding-inline: clamp(16px, 2vw, 40px);
 }
 .tl-header .page-header__title {
@@ -38,7 +33,48 @@
   font-size: 1.1rem;
 }
 .tl-section {
-  padding: 20px clamp(16px, 2vw, 40px) 40px;
+  padding: 14px clamp(16px, 2vw, 40px) 40px;
+}
+.tl-to-story {
+  display: flex;
+  width: fit-content;
+  margin: 4px auto 20px;
+  font-size: 1.2rem;
+  text-align: center;
+}
+.wi {
+  padding-block: clamp(40px, 6vw, 72px);
+}
+.tl-stats {
+  border-top: 1px solid var(--line-dark);
+}
+/* בטלפון: הכל צפוף יותר, כדי שהגרף ייכנס למסך הראשון */
+@media (max-width: 700px) {
+  .tl-header .page-header__title {
+    font-size: 1.6rem;
+  }
+  .tl-header .lead {
+    font-size: 0.9rem;
+  }
+  .tl-section .tl-legend {
+    padding: 8px 12px;
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+  .tl-section .tl-legend h3 {
+    font-size: 0.9rem;
+    margin: 0 0 2px;
+  }
+  .tl-section .tl-legend ul {
+    gap: 1px 12px;
+  }
+  .tl-section .tl {
+    margin-top: 8px;
+  }
+  .tl-section .tl-to-story {
+    padding-inline: 1em;
+    font-size: 1rem;
+  }
 }
 
 .tl-stats {
