@@ -287,3 +287,27 @@
   color: var(--ink-soft);
   font-style: italic;
 }
+
+/* תת-רכיבים של מערכת */
+.subs {
+  margin-block: 16px;
+}
+
+.subs__title {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+.subs__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subs__text {
+  min-height: 3em;
+  margin: 10px 0 0;
+}

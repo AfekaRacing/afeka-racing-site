@@ -2,7 +2,7 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { modelTransform, type Part, type Shape } from '../data/parts'
+import { modelTransform, type Part, type Shape, type SubPart } from '../data/parts'
 
 type Vec3 = [number, number, number]
 
@@ -57,9 +57,9 @@ function ShapeMesh({ shape, material, glass }: { shape: Shape; material: THREE.M
 }
 
 // מודל אמיתי מקובץ GLB. החומרים משוכפלים כדי שאפשר יהיה להדגיש רכיב אחד בלי לשנות אחרים.
-type GltfProps = { url: string; color: string; translucent: boolean; highlight: boolean; dim: boolean }
+type GltfProps = { url: string; color: string; translucent: boolean; highlight: boolean; dim: boolean; hide?: boolean }
 
-function GltfPart({ url, color, translucent, highlight, dim }: GltfProps) {
+function GltfPart({ url, color, translucent, highlight, dim, hide = false }: GltfProps) {
   const { scene } = useGLTF(`${import.meta.env.BASE_URL}${url}`)
   const object = useMemo(() => {
     const clone = scene.clone(true)
@@ -80,7 +80,8 @@ function GltfPart({ url, color, translucent, highlight, dim }: GltfProps) {
       m.emissiveIntensity = highlight ? 0.35 : 0
       // המעטפת שקופה למחצה כברירת מחדל, כדי שרואים את מה שבתוכה
       const base = translucent && !highlight ? 0.28 : 1
-      const opacity = dim ? Math.min(base, 0.15) : base
+      const opacity = dim ? Math.min(base, 0.1) : base
+      if (m.transparent !== opacity < 1) m.needsUpdate = true // בלי זה three.js ממשיך לצייר את החומר אטום
       m.transparent = opacity < 1
       m.opacity = opacity
       m.depthWrite = opacity === 1
@@ -90,6 +91,7 @@ function GltfPart({ url, color, translucent, highlight, dim }: GltfProps) {
 
   return (
     <primitive
+      visible={!hide}
       object={object}
       scale={modelTransform.scale}
       rotation={modelTransform.rotation}
@@ -98,16 +100,50 @@ function GltfPart({ url, color, translucent, highlight, dim }: GltfProps) {
   )
 }
 
+type SubProps = { sub: SubPart; side: 1 | -1; explode: number; highlight: boolean; dim: boolean; onSelect: (id: string) => void; register: Register }
+
+// תת-רכיב בצד אחד. הצד השני הוא שיקוף של אותו קובץ.
+function SubGroup({ sub, side, explode, highlight, dim, onSelect, register }: SubProps) {
+  const ref = useRef<THREE.Group>(null)
+  const target = useMemo(() => new THREE.Vector3(), [])
+  useFrame((_, delta) => {
+    const [x, y, z] = sub.explode
+    ref.current?.position.lerp(target.set(x, y, z * side).multiplyScalar(explode), 1 - Math.exp(-delta * 6))
+  })
+  return (
+    <group
+      ref={(g) => {
+        ref.current = g
+        // המצלמה מתמקדת בצד ימין
+        if (side === 1) register(sub.id, g)
+      }}
+      onClick={(e) => {
+        e.stopPropagation()
+        onSelect(sub.id)
+      }}
+    >
+      <group scale={[1, 1, side]}>
+        <GltfPart url={sub.model} color={sub.color} translucent={false} highlight={highlight} dim={dim} />
+      </group>
+    </group>
+  )
+}
+
+type Register = (id: string, obj: THREE.Object3D | null) => void
+
 type PartProps = {
   part: Part
   explode: number
+  subExplode: number // פירוק פנימי של מערכת שיש לה תת-רכיבים
+  subId: string | null
+  hidden: boolean
   selected: boolean
   dimmed: boolean
   onSelect: (id: string) => void
-  register: (id: string, obj: THREE.Object3D | null) => void
+  register: Register
 }
 
-function PartGroup({ part, explode, selected, dimmed, onSelect, register }: PartProps) {
+function PartGroup({ part, explode, subExplode, subId, hidden, selected, dimmed, onSelect, register }: PartProps) {
   const group = useRef<THREE.Group>(null)
   const shapeRefs = useRef<(THREE.Group | null)[]>([])
   const target = useMemo(() => new THREE.Vector3(), [])
@@ -129,6 +165,7 @@ function PartGroup({ part, explode, selected, dimmed, onSelect, register }: Part
     // המעטפת שקופה למחצה כברירת מחדל, כדי שרואים את מה שבתוכה
     const baseOpacity = isShell && !selected ? 0.32 : 1
     const opacity = dimmed ? Math.min(baseOpacity, 0.15) : baseOpacity
+    if (material.transparent !== opacity < 1) material.needsUpdate = true
     material.transparent = opacity < 1
     material.opacity = opacity
     material.depthWrite = opacity === 1
@@ -171,13 +208,30 @@ function PartGroup({ part, explode, selected, dimmed, onSelect, register }: Part
       }}
       onPointerOut={() => (document.body.style.cursor = '')}
     >
-      {part.model ? (
+      {part.subs ? (
+        part.subs.flatMap((s) =>
+          ([1, -1] as const).map((side) => (
+            <SubGroup
+              key={`${s.id}${side}`}
+              sub={s}
+              side={side}
+              explode={subExplode}
+              highlight={subId === s.id}
+              dim={dimmed || (subId !== null && subId !== s.id)}
+              // לחיצה ראשונה בוחרת את המערכת, והבאה את החלק
+              onSelect={(id) => onSelect(selected ? id : part.id)}
+              register={register}
+            />
+          )),
+        )
+      ) : part.model ? (
         <GltfPart
           url={part.model}
           color={part.color}
           translucent={!!part.translucent}
           highlight={selected}
           dim={dimmed}
+          hide={hidden}
         />
       ) : (
         part.shapes.map((s, i) => (
@@ -193,12 +247,17 @@ function PartGroup({ part, explode, selected, dimmed, onSelect, register }: Part
 type CarProps = {
   parts: Part[]
   explode: number
+  subExplode: number
   selectedId: string | null
+  subId: string | null
   onSelect: (id: string) => void
-  register: (id: string, obj: THREE.Object3D | null) => void
+  register: Register
 }
 
-export function CarModel({ parts, explode, selectedId, onSelect, register }: CarProps) {
+// מה שמסתיר רכיב אחר כשבוחרים אותו, ולכן נעלם ולא רק מתעמעם
+const COVERS = ['body', 'wheels']
+
+export function CarModel({ parts, explode, subExplode, selectedId, subId, onSelect, register }: CarProps) {
   return (
     <group>
       {parts.map((p) => (
@@ -206,6 +265,9 @@ export function CarModel({ parts, explode, selectedId, onSelect, register }: Car
           key={p.id}
           part={p}
           explode={explode}
+          subExplode={p.subs ? subExplode : 0}
+          subId={selectedId === p.id ? subId : null}
+          hidden={selectedId !== null && selectedId !== p.id && COVERS.includes(p.id)}
           selected={selectedId === p.id}
           dimmed={selectedId !== null && selectedId !== p.id}
           onSelect={onSelect}

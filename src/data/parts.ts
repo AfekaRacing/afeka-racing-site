@@ -5,7 +5,7 @@
 //        הקבצים נוצרים מ-SolidWorks אוטומטית: docs/models.md.
 //        ברגע שיש לפחות רכיב אחד עם model, מוצגים רק רכיבים עם model; השאר מופיעים ברשימה בלבד.
 //        אם לאף רכיב אין model, מוצג מודל זמני מצורות פשוטות (shapes).
-// explode: לאן הרכיב זז כשמפרקים את הרכב (במטרים, x = קדימה, y = למעלה, z = שמאלה).
+// explode: לאן הרכיב זז כשמפרקים את הרכב (במטרים, x = קדימה, y = למעלה, z = ימינה).
 // image: תמונה מ-public/images (בלי סיומת).
 
 import type { TeamId } from './teams'
@@ -19,6 +19,16 @@ export type Shape =
   | { type: 'wheel'; r: number; width: number; at: Vec3; explode?: Vec3 } // גליל לאורך ציר z
   | { type: 'ring'; r: number; tube: number; at: Vec3; rot?: Vec3; explode?: Vec3 }
   | { type: 'shell'; scale: Vec3; at: Vec3; explode?: Vec3; glass?: boolean } // אליפסואיד
+
+// תת-רכיב: חלק ממערכת שאפשר לפרק ולבחור בנפרד. הקובץ הוא הצד הימני, והאתר משקף אותו לשמאל.
+export type SubPart = {
+  id: string
+  name: string
+  description: string
+  model: string
+  color: string
+  explode: Vec3 // ביחס למקום שלו ברכב, בצד ימין
+}
 
 export type Part = {
   id: string
@@ -34,6 +44,7 @@ export type Part = {
   color: string
   explode: Vec3
   shapes: Shape[]
+  subs?: SubPart[] // אם יש, הם מוצגים במקום model
 }
 
 // התאמה של כל קבצי ה-GLB למערכת הצירים של האתר (אם הייצוא מ-Blender יצא מסובב או בקנה מידה אחר)
@@ -110,9 +121,19 @@ export const parts: Part[] = [
       'הדבק בין הקרבון לאלומיניום נכשל',
       'המשולש התחתון הוחלף לפלדה 5 מ״מ בחיתוך לייזר',
     ],
-    model: 'models/front-suspension.glb',
+    model: 'models/front-upper.glb',
     color: '#19be73',
     explode: [1.3, 0, 0],
+    subs: [
+      { id: 'front-upper', name: 'זרוע עליונה', description: 'מחברת את השלדה לחלק העליון של האפרייט.', model: 'models/front-upper.glb', color: '#19be73', explode: [0, 0.3, 0.05] },
+      { id: 'front-lower', name: 'זרוע תחתונה', description: 'מחברת את השלדה לחלק התחתון של האפרייט. מפלדה 5 מ״מ בחיתוך לייזר.', model: 'models/front-lower.glb', color: '#2f7fd1', explode: [0, -0.16, 0.05] },
+      { id: 'front-shock', name: 'קפיץ ובולם', description: 'קויל-אובר של Ridetech: קפיץ ובולם ביחידה אחת.', model: 'models/front-shock.glb', color: '#f0a020', explode: [0, 0.06, -0.16] },
+      { id: 'front-upright', name: 'אפרייט', description: 'מחבר בין שתי הזרועות לגלגל.', model: 'models/front-upright.glb', color: '#8a5bd6', explode: [0, 0, 0.3] },
+      { id: 'front-steer', name: 'זרוע היגוי', description: 'מחברת את האפרייט למערכת ההיגוי.', model: 'models/front-steer.glb', color: '#befa23', explode: [-0.14, 0.12, 0.3] },
+      { id: 'front-brake', name: 'דיסק וקליפר', description: 'בלם הדיסק של הגלגל הקדמי.', model: 'models/front-brake.glb', color: '#e0663b', explode: [0, 0, 0.48] },
+      { id: 'front-hub', name: 'טבור', description: 'הגלגל מסתובב עליו.', model: 'models/front-hub.glb', color: '#e8c9a0', explode: [0, 0, 0.62] },
+      { id: 'front-rim', name: 'ג׳אנט', description: 'הג׳אנט הקדמי.', model: 'models/front-rim.glb', color: '#9fb0a8', explode: [0, 0, 0.85] },
+    ],
     shapes: ([1, -1] as const).flatMap((s) => [
       { type: 'tube' as const, from: [0.95, 0.3, 0.3 * s] as Vec3, to: [1.12, 0.26, 0.5 * s] as Vec3, r: 0.014, explode: [0, 0, 0.35 * s] as Vec3 },
       { type: 'tube' as const, from: [1.3, 0.3, 0.3 * s] as Vec3, to: [1.12, 0.26, 0.5 * s] as Vec3, r: 0.014, explode: [0, 0, 0.35 * s] as Vec3 },
@@ -274,5 +295,7 @@ export const ornaViewer = {
   title: 'פרקו את אורנע',
   lead: 'סובבו, הגדילו ופרקו את הרכב. לחצו על רכיב כדי לשמוע עליו.',
   placeholderNote: 'זהו מודל זמני מצורות פשוטות. המודל האמיתי מ-SolidWorks יחליף אותו.',
+  subsTitle: 'חלקי המערכת',
+  subsHint: 'בחרו חלק, או הזיזו את המחוון כדי לפרק.',
   missingModelNote: 'לרכיב הזה עוד אין מודל תלת-ממדי',
 }

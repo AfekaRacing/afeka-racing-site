@@ -17,7 +17,15 @@ const OUT = 'public/models'
 // איזה רכיב ראשי מהמכלול שייך לאיזה רכיב באתר, וכמה משולשים מותר לו בסוף
 const PARTS = [
   { id: 'chassis', groups: ['07'], maxTris: 30000 },
-  { id: 'front-suspension', groups: ['04'], maxTris: 40000 },
+  // המתלה הקדמי מחולק לתת-רכיבים. הקבצים הם הצד הימני, והאתר משקף אותם לצד השני
+  { id: 'front-upper', groups: ['04-upper'], maxTris: 9000 },
+  { id: 'front-lower', groups: ['04-lower'], maxTris: 9000 },
+  { id: 'front-shock', groups: ['04-shock'], maxTris: 9000 },
+  { id: 'front-upright', groups: ['04-upright'], maxTris: 5000 },
+  { id: 'front-steer', groups: ['04-steer'], maxTris: 600 },
+  { id: 'front-hub', groups: ['04-hub'], maxTris: 4000 },
+  { id: 'front-brake', groups: ['04-brake'], maxTris: 5000 },
+  { id: 'front-rim', groups: ['04-rim'], maxTris: 5000 },
   { id: 'rear-suspension', groups: ['09', '11'], maxTris: 40000 },
   { id: 'steering', groups: ['01'], maxTris: 20000 },
   { id: 'brakes', groups: ['02'], maxTris: 15000 },

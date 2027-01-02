@@ -1,10 +1,12 @@
-// swmesh: מייצא רשתות משולשים מהמכלול של SolidWorks, רכיב ראשי אחד לקובץ, במיקום שלו ברכב.
+﻿// swmesh: מייצא רשתות משולשים מהמכלול של SolidWorks, רכיב ראשי אחד לקובץ, במיקום שלו ברכב.
 // מתחבר ל-SolidWorks שכבר פתוח (או פותח אחד), ומשתמש בממשק הרשמי של SolidWorks.
 //
 // קומפילציה (פעם אחת):  scripts\cad\build.cmd
 // שימוש:
 //   swmesh list   "<Full Assembly.SLDASM>" "<out.txt>"   ← מבנה המכלול (2 רמות) ומספר החלקים
 //   swmesh export "<Full Assembly.SLDASM>" "<outDir>"    ← קובץ STL לכל רכיב ראשי ולכל צבע
+//   swmesh split  "<Full Assembly.SLDASM>" "<outDir>" <שם>  ← רכיב ראשי אחד, קובץ STL לכל חלק שבתוכו
+// המכלול נפתח לקריאה בלבד.
 //
 // הקבצים יוצאים במטרים, בצירים של SolidWorks. ההמרה לאתר נעשית ב-scripts/build-models.mjs.
 using System;
@@ -22,7 +24,7 @@ static class SwMesh
 
     static int Main(string[] args)
     {
-        if (args.Length < 3) { Console.WriteLine("usage: swmesh list|export <assembly> <out>"); return 1; }
+        if (args.Length < 3) { Console.WriteLine("usage: swmesh list|export|split <assembly> <out> [component]"); return 1; }
         Console.OutputEncoding = Encoding.UTF8;
         try { sw = (SldWorks)Marshal.GetActiveObject("SldWorks.Application"); }
         catch { sw = (SldWorks)Activator.CreateInstance(Type.GetTypeFromProgID("SldWorks.Application")); }
@@ -31,15 +33,17 @@ static class SwMesh
         if (doc == null)
         {
             int errs = 0, warns = 0;
-            doc = sw.OpenDoc6(args[1], (int)swDocumentTypes_e.swDocASSEMBLY, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errs, ref warns);
-            if (doc == null) { Console.WriteLine("cannot open: errors=" + errs); return 1; }
+            doc = sw.OpenDoc6(args[1], (int)swDocumentTypes_e.swDocASSEMBLY, (int)(swOpenDocOptions_e.swOpenDocOptions_Silent | swOpenDocOptions_e.swOpenDocOptions_ReadOnly), "", ref errs, ref warns);
+            Console.WriteLine("open: errors=" + errs + " warnings=" + warns);
+            if (doc == null) return 1;
         }
         AssemblyDoc asm = (AssemblyDoc)doc;
         asm.ResolveAllLightWeightComponents(false);
 
         object[] top = (object[])asm.GetComponents(true);
         if (args[0] == "list") return List(top, args[2]);
-        if (args[0] == "export") return Export(top, args[2]);
+        if (args[0] == "export") return Export(top, args[2], null);
+        if (args[0] == "split" && args.Length > 3) return Export(top, args[2], args[3]);
         Console.WriteLine("unknown mode");
         return 1;
     }
@@ -52,7 +56,8 @@ static class SwMesh
         foreach (object k in kids)
         {
             var kc = (Component2)k;
-            if (kc.IsSuppressed() || kc.IsHidden(true)) continue;
+            // הבולם הקדמי מוסתר במכלול, למרות שהוא קיים ברכב
+            if (kc.Name2.IndexOf("Shock Absorb", StringComparison.OrdinalIgnoreCase) < 0 && (kc.IsSuppressed() || kc.IsHidden(true))) continue;
             // חלקי עזר שלא שייכים לרכב האמיתי (למשל שלדת דמה בתוך מכלול המתלה)
             if (kc.Name2.IndexOf("dummy", StringComparison.OrdinalIgnoreCase) >= 0) continue;
             result.AddRange(Leaves(kc));
@@ -107,7 +112,7 @@ static class SwMesh
              + Math.Abs(box[3] - maxX) + Math.Abs(box[4] - maxY) + Math.Abs(box[5] - maxZ);
     }
 
-    static int Export(object[] top, string outDir)
+    static int Export(object[] top, string outDir, string split)
     {
         Directory.CreateDirectory(outDir);
         var log = new StringBuilder();
@@ -117,6 +122,7 @@ static class SwMesh
             index++;
             var group = (Component2)o;
             if (group.IsSuppressed() || group.IsHidden(true)) continue;
+            if (split != null && group.Name2.IndexOf(split, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var byColor = new Dictionary<string, List<float>>();
             int leaves = 0, failed = 0;
 
@@ -124,7 +130,14 @@ static class SwMesh
             {
                 object info;
                 object[] bodies = leaf.GetBodies3((int)swBodyType_e.swSolidBody, out info) as object[];
-                if (bodies == null) { failed++; continue; }
+                if (bodies == null)
+                {
+                    // חלק מוסתר: טוענים ומציגים אותו בזיכרון בלבד. הקובץ פתוח לקריאה ולא נשמר
+                    int st = leaf.SetSuppression2((int)swComponentSuppressionState_e.swComponentFullyResolved);
+                    leaf.Visible = (int)swComponentVisibilityState_e.swComponentVisible;
+                    bodies = leaf.GetBodies3((int)swBodyType_e.swAllBodies, out info) as object[]; // הבולם הוא מודל מיובא ממשטחים
+                    if (bodies == null) { Console.WriteLine("no bodies: " + leaf.Name2 + " suppression=" + leaf.GetSuppression() + " set=" + st + " path=" + leaf.GetPathName()); failed++; continue; }
+                }
                 MathTransform t = leaf.Transform2;
                 double[] m = t != null ? (double[])t.ArrayData : null;
                 double[] box = leaf.GetBox(false, false) as double[];
@@ -162,7 +175,8 @@ static class SwMesh
                     BoxError(box, rmn[0], rmn[1], rmn[2], rmx[0], rmx[1], rmx[2]) < BoxError(box, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]))
                     use = arr;
 
-                string color = ColorOf(leaf);
+                // בפיצול: המסלול המלא של החלק בתוך המכלול, במקום הצבע
+                string color = split == null ? ColorOf(leaf) : leaf.Name2.Replace('/', '~').Replace(' ', '_');
                 List<float> list;
                 if (!byColor.TryGetValue(color, out list)) { list = new List<float>(); byColor[color] = list; }
                 list.AddRange(use);
