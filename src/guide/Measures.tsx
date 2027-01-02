@@ -235,9 +235,17 @@ function CancelMeasure({ api, r, onClose }: { api: GuideApi; r: Row; onClose: ()
 export function Limits({ i }: { i: Item }) {
   const d = i.approved?.data
   const text = d && limitsText(d)
+  // הצעה מוצגת כהצעה בלבד. מדידה לא מושווית אליה.
+  const offer = i.pending && i.pending.status !== 'returned' ? limitsText(i.pending.data) : ''
   return (
     <span>
       {t.measure.limits}: {text ? <Val>{text}</Val> : <Missing />}
+      {!text && offer && (
+        <>
+          {' '}
+          ({t.ui.offered}: <Val>{offer}</Val>)
+        </>
+      )}
     </span>
   )
 }

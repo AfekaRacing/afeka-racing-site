@@ -356,7 +356,7 @@ function Assembly({ api, log, asm, side: urlSide, onToast, onReport, onEntry }: 
           {add('view')}
           <section className="cl-card">
             <h2>{t.kinds.part.many}</h2>
-            {list('part').map((i) => (
+            {list('part').sort((a, b) => (shown(a).data.no ?? '~').localeCompare(shown(b).data.no ?? '~', 'en', { numeric: true })).map((i) => (
               <ItemRow key={i.id} api={api} i={i} show={['qty', 'material', 'match']} onOpen={setOpenId} />
             ))}
             {!list('part').length && <p>{t.ui.empty}</p>}

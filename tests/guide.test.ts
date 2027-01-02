@@ -187,7 +187,9 @@ describe('מדידות', () => {
   })
 
   it('סטייה במקום גבול נתפסת', () => {
-    expect(check('dim', normalize('dim', { title: 'x', nominal: '20', lo: '-0.1', hi: '0.1', unit: 'mm' }))[0].field).toBe('nominal')
+// התאמת לחץ: הנומינלי מחוץ לשני הגבולות, וזה תקין
+    expect(check('dim', normalize('dim', { title: 'x', nominal: '20', lo: '19.9', hi: '19.95', unit: 'mm' }))).toEqual([])
+        expect(check('dim', normalize('dim', { title: 'x', nominal: '20', lo: '-0.1', hi: '0.1', unit: 'mm' }))[0].field).toBe('nominal')
     expect(check('dim', normalize('dim', { title: 'x', lo: '2', hi: '1', unit: 'mm' }))[0].field).toBe('hi')
   })
 

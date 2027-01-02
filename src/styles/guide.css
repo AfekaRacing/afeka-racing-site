@@ -423,3 +423,7 @@
 .gd-work__head progress::-moz-progress-bar {
   background: var(--green);
 }
+/* ערך עם יחידה לא נשבר בין שורות */
+.gd bdi[dir='ltr'] {
+  display: inline-block;
+}

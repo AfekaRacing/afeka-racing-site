@@ -126,7 +126,8 @@ export function check(kind: ItemKind, d: Data): FieldError[] {
     if (!d.unit && (d.nominal || d.lo || d.hi)) add('unit', 'צריך לכתוב יחידה')
     const [n, lo, hi] = [d.nominal, d.lo, d.hi].map((v) => (v && NUMBER.test(v) ? Number(v) : null))
     if (lo !== null && hi !== null && lo > hi) add('hi', 'הגבול העליון קטן מהתחתון')
-    else if (n !== null && ((lo !== null && n < lo) || (hi !== null && n > hi))) add('nominal', 'הערך הנומינלי מחוץ לגבולות. כותבים את הגבול עצמו, ולא את הסטייה.')
+    // בהתאמת לחץ הנומינלי באמת מחוץ לגבולות, ולכן בודקים רק שלא כתבו סטייה (למשל -0.1) במקום גבול
+    else if (n && [lo, hi].some((v) => v !== null && Math.abs(v - n) > Math.abs(n) / 2)) add('nominal', 'הגבולות רחוקים מדי מהערך הנומינלי. כותבים את הגבול עצמו, ולא את הסטייה.')
   }
   for (const [f, v] of Object.entries(d)) {
     if (v.length > (f === 'points' ? 6000 : f === 'bolts' ? 1500 : TEXT)) add(f, `הטקסט ארוך מדי (עד ${TEXT} תווים)`)
