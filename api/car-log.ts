@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // פונקציית השרת של ספר הרכב. הסודות נמצאים רק במשתני הסביבה ב-Vercel:
-// AFEKA_RACING_NEON_DATABASE_URL או DATABASE_URL (מגיע מ-Neon) ו-CAR_LOG_KEY (המפתח שבקישור). הוראות: docs/car-log-setup.md
+// AFEKA_RACING_NEON_DATABASE_URL או DATABASE_URL (מגיע מ-Neon), GUIDE_TRIAL_DATABASE_URL (מסד הניסיון) ו-CAR_LOG_KEY (המפתח שבקישור). הוראות: docs/car-log-setup.md
 import { neon } from '@neondatabase/serverless'
 import { createCarLog } from './_carlog.js'
 import { createPush } from './_push.js'
@@ -23,8 +23,12 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 export default async function handler(req: Req, res: Res) {
   res.setHeader('Cache-Control', 'no-store')
   const { CAR_LOG_KEY, VERCEL_ENV } = process.env
-  // החיבור ב-Vercel הוגדר עם הקידומת AFEKA_RACING_NEON
-  const DATABASE_URL = process.env.AFEKA_RACING_NEON_DATABASE_URL || process.env.DATABASE_URL
+  // גרסת ניסיון עובדת רק מול מסד הניסיון הנפרד. אם הוא חסר היא נעצרת, ולא נופלת למסד האמיתי.
+  // החיבור ב-Vercel הוגדר עם הקידומות AFEKA_RACING_NEON ו-GUIDE_TRIAL
+  const DATABASE_URL =
+    VERCEL_ENV === 'production'
+      ? process.env.AFEKA_RACING_NEON_DATABASE_URL || process.env.DATABASE_URL
+      : process.env.GUIDE_TRIAL_DATABASE_URL
   if (!DATABASE_URL || !CAR_LOG_KEY) return res.status(503).json({ error: 'ספר הרכב עוד לא הוגדר' })
   try {
     if (!handle) {
