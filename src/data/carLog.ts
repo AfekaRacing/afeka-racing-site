@@ -107,6 +107,7 @@ const cardGroups: Record<CardGroup, { label: string; fields: FieldDef[] }> = {
 
 export const carLog = {
   team: carLogTeam,
+  guideRef: { label: 'מכלול במדריך אורנע', open: 'פתיחה במדריך אורנע', sides: { R: 'ימין', L: 'שמאל' } as Record<string, string> },
   title: 'ספר הרכב',
   car: 'אורנע 2.5',
   metaTitle: 'ספר הרכב – Afeka Racing Team',

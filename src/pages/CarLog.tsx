@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AllParts, CarCard, EntryDetails, NewReport, PartRow, Stamp } from '../carlog/Sheet'
 import { AllSpares, CarSpares, ShoppingList } from '../carlog/Spares'
 import { deptLabel, Gate, LoginForm, Team, Welcome } from '../carlog/People'
@@ -10,6 +11,7 @@ import { guestActor } from '../carlog/team'
 import { isIOS, Notifications } from '../carlog/push'
 import { carState, isActive, isCommon, MAX_NAME, odometer, partsOf, photosOf, tripKm, WHEELS, type Data, type Entry, type Kind } from '../carlog/model'
 import { carLog as t } from '../data/carLog'
+import { guide as guideText } from '../data/guide'
 import '../styles/carlog.css'
 
 const clock = (d: Date) => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
@@ -248,6 +250,15 @@ function Log({ linkKey, name: typed, setName, onKey }: { linkKey: string; name: 
         </div>
       )}
       <CarStatus entries={api.entries} onOpen={setOpenId} />
+      {me && (
+        <Link className="cl-card cl-guide" to="/guide">
+          <span>
+            <strong>{guideText.ui.toGuide}</strong>
+            <small>{guideText.ui.toGuideLead}</small>
+          </span>
+          <span aria-hidden="true">←</span>
+        </Link>
+      )}
       {me && <CarTasks api={api} onOpen={setOpenId} onAdd={() => setAdding({ kind: 'task' })} onAll={() => setAllTasks(true)} />}
       <Notifications api={api} by={name} />
       <CarKm entries={api.entries} view={!!guest} onTrip={() => setAdding({ kind: 'trip' })} onCard={() => setCard(true)} />

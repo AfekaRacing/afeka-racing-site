@@ -1,5 +1,6 @@
 // איך מציגים ערכים מהספר כטקסט. משותף לדף, לאקסל ולשרת, ולכן בלי React.
 import { carLog as t } from '../data/carLog.js'
+import { readRef } from './guideRef.js'
 import { idsIn, usedOf, type Data, type Entry, type Kind, type PartView } from './model.js'
 
 export const when = (iso: string) =>
@@ -16,7 +17,7 @@ const allFields = (kind: Kind) => {
 
 export const labelOf = (kind: Kind, f: string) =>
   allFields(kind).find((x) => x.id === f)?.label ??
-  (f === 'photos' ? t.photos.many : f === 'cancelled' ? t.ui.cancelReason : f === 'status' ? t.ui.statusField : f === 'update' ? t.ui.addUpdate : f)
+  (f === 'photos' ? t.photos.many : f === 'cancelled' ? t.ui.cancelReason : f === 'status' ? t.ui.statusField : f === 'update' ? t.ui.addUpdate : f === 'guide' ? t.guideRef.label : f)
 
 const nameOf = (entries: Entry[], id: string) => entries.find((e) => e.id === id)?.data.title ?? '?'
 export const names = (entries: Entry[], ids: string | undefined) => idsIn(ids).map((id) => nameOf(entries, id)).join(', ')
@@ -27,6 +28,10 @@ export const showValue = (entries: Entry[], kind: Kind, f: string, v: string | u
   if (f === 'status') return t.status[v] ?? v
   if (f === 'photos') return String(v.split(',').length)
   if (f === 'date' || f === 'due') return v.split('-').reverse().join('.')
+  if (f === 'guide') {
+    const r = readRef(v)
+    return r ? [r.no, r.side && t.guideRef.sides[r.side], r.part].filter(Boolean).join(' · ') : v
+  }
   if (f === 'used') return usedText(entries, { used: v })
   const def = allFields(kind).find((x) => x.id === f)
   if (def?.type === 'parts' || def?.type === 'waitFor') return names(entries, v)

@@ -42,6 +42,8 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
     await q(`create table if not exists ${table}_master (id int primary key default 1 check (id = 1), hash text not null, at timestamptz not null default now())`)
     await q(`create table if not exists ${table}_tries (at timestamptz not null default now())`)
     await q(`create table if not exists ${table}_reminders (day text primary key)`)
+    // קישור גיבוי שלא נועל את כניסת האורח. כך המדריך נכנס לגיבוי, והאורח ממשיך להיכנס כרגיל.
+    await q(`create table if not exists ${table}_backup_key (id int primary key default 1 check (id = 1), token text not null, at timestamptz not null default now())`)
   }
 
   const toPerson = (r: Record<string, unknown>): Person => ({
@@ -67,7 +69,7 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
       `select a.person, p.id, p.name, p.depts, p.role, p.active, p.joined from ${table}_access a left join ${table}_people p on p.id = a.person where a.token = $1`,
       [id],
     )
-    if (!r) return null
+    if (!r) return (await q(`select 1 from ${table}_backup_key where token = $1`, [id])).length ? { actor: null, backup: true } : null
     if (!r.person) return { actor: null, backup: true }
     if (!r.active) return null
     const { name, depts, role } = toPerson(r)
@@ -191,6 +193,13 @@ export function createTeam(q: Query, { table, key, latest, tell, now }: Deps) {
       // טלפונים שנרשמו דרך הקישור המשותף מפסיקים לקבל התראות עד שנכנסים עם קוד
       await q(`delete from ${table}_push where person is null`)
       return done({ locked: true, backupKey: token })
+    }
+
+    if (b.act === 'backupKey') {
+      if (!system) return bad(w.onlySystem, 403)
+      const token = `b_${randomBytes(32).toString('base64url')}`
+      await q(`insert into ${table}_backup_key (token) values ($1) on conflict (id) do update set token = excluded.token, at = now()`, [hash(token)])
+      return done({ backupKey: token })
     }
 
     const p = typeof b.id === 'string' && UUID.test(b.id) ? all.find((x) => x.id === b.id) : undefined

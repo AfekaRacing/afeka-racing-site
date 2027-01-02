@@ -378,6 +378,13 @@ export function Team({ api, onClose, onLogout }: { api: CarLogApi; onClose: () =
           <Sure key={master} label={t.master.change} text={t.master.sure} yes={t.master.yes} busy={busy} onYes={() => void run({ act: 'master' })} />
         </section>
       )}
+      {me.role === 'system' && !api.locked && (
+        <section className="cl-lockbox">
+          <h3 className="cl-sub">{t.guideBackup.title}</h3>
+          <p>{t.guideBackup.lead}</p>
+          <Sure key={backupKey} label={t.guideBackup.make} text={t.guideBackup.sure} yes={t.guideBackup.yes} busy={busy} onYes={() => void run({ act: 'backupKey' })} />
+        </section>
+      )}
       {me.role === 'system' && (
         <section className="cl-lockbox">
           <h3 className="cl-sub">{t.lock.title}</h3>

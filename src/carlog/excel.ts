@@ -3,6 +3,8 @@ import ExcelJS from 'exceljs'
 import { carLog as t } from '../data/carLog.js'
 import { carLogExcel as x } from '../data/carLogExcel.js'
 import { CARD, CARD_ID, carState, changedFields, core, odometer, partsOf, photosOf, sparesOf, tripKm, type CardGroup, type Data, type Entry, type Kind, type LogRow, type PhotoRow } from './model.js'
+import { guide as gt } from '../data/guide.js'
+import { ITEMS, itemsOf, measuresOf, runSummary, runView, shown, type Row as GuideRow } from '../guide/model.js'
 import { faceOf, labelOf, names, partTag, showValue, slotName, usedText } from './text.js'
 
 export type Jpeg = { base64: string; width: number; height: number }
@@ -34,7 +36,7 @@ function local(iso: string): Date {
 const day = (d: string | undefined) => (d ? new Date(`${d}T00:00:00Z`) : null)
 const num = (v: string | undefined) => (v === undefined || v === '' ? null : Number(v))
 
-export function buildCarLog(rows: LogRow[], photos: PhotoRow[], opts: { now: string; test?: boolean; jpegs?: Map<string, Jpeg> }) {
+export function buildCarLog(rows: LogRow[], photos: PhotoRow[], opts: { now: string; test?: boolean; jpegs?: Map<string, Jpeg>; /** רק למי שנכנס עם קוד אישי ולגיבוי */ guide?: GuideRow[] }) {
   const entries = entriesOf(rows)
   const wb = new ExcelJS.Workbook()
   const missing = t.card.missing
@@ -199,6 +201,61 @@ export function buildCarLog(rows: LogRow[], photos: PhotoRow[], opts: { now: str
         return lines.length ? lines : [[...lead, x.noChange, null, null]]
       }),
   )
+
+  if (opts.guide) {
+    const all = opts.guide
+    const items = itemsOf(all)
+    const g = gt.excel
+    const c = g.cols
+    const nameOf = (id: string | null | undefined) => {
+      const i = items.find((y) => y.id === id)
+      return i ? [shown(i).data.no, shown(i).data.title].filter(Boolean).join(' ') : null
+    }
+    const text = (kind: GuideRow['kind'], f: string, v: string | undefined): Cell => {
+      if (!v) return null
+      if (f === 'part' || f === 'bolts') return v.split(',').map(nameOf).join(', ')
+      if (f === 'photo' || f === 'photos') return v.split(',').map((p) => `${p}.jpg`).join(', ')
+      if (f === 'points') return v.split(',').length
+      const def = gt.fields[kind as 'part']?.find((y) => y.id === f)
+      return def?.options?.find((o) => o.id === v)?.label ?? (def?.type === 'number' ? num(v) : v)
+    }
+    const sorted = [...items].sort((a, b) => (nameOf(a.asm ?? a.id) ?? '').localeCompare(nameOf(b.asm ?? b.id) ?? '') || ITEMS.indexOf(a.kind) - ITEMS.indexOf(b.kind))
+    table(
+      g.sheets.items,
+      [[c.asm, 26], [c.kind, 10], [c.name, 30], [c.field, 18], [c.value, 28], [c.source, 34], [c.offered, 28], [c.status, 22], [c.by, 18], [c.at, 17]],
+      sorted.filter((i) => !i.approved?.data.cancelled).flatMap((i) =>
+        gt.fields[i.kind].filter((f) => f.show || shown(i).data[f.id] || i.pending?.data[f.id]).map((f): Cell[] => {
+          const [a, p] = [i.approved, i.pending]
+          const offered = p && (p.data[f.id] ?? '') !== (a?.data[f.id] ?? '') ? text(i.kind, f.id, p.data[f.id]) : null
+          const from = a ?? p!
+          return [nameOf(i.asm ?? i.id), gt.kinds[i.kind].one, shown(i).data.title, f.label, text(i.kind, f.id, a?.data[f.id]) ?? gt.missing, (a?.data[f.id] ? a.src[f.id] : p?.src[f.id]) || null, offered, a ? gt.ui.approved : gt.ui.draft, from.by, local(from.at)]
+        }),
+      ),
+    )
+    table(
+      g.sheets.measures,
+      [[c.asm, 26], [c.name, 30], [c.side, 9], [c.measured, 12], [c.unit, 9], [c.nominal, 11], [c.lo, 12], [c.hi, 12], [c.result, 24], [c.who, 18], [c.at, 17], [c.by, 18], [c.note, 34]],
+      measuresOf(all).map((r) => [nameOf(r.asm), nameOf(r.data.dim), gt.sides[r.data.side], num(r.data.value), r.data.unit, num(r.data.nominal), num(r.data.lo), num(r.data.hi), gt.measure.results[r.data.result as 'in'], r.data.who ?? r.by, day(r.data.date) ?? local(r.at), r.by, r.data.note]),
+    )
+    table(
+      g.sheets.runs,
+      [[c.asm, 26], [c.kind, 11], [c.side, 9], [c.by, 18], [c.at, 17], [c.summary, 70]],
+      all.filter((r) => r.kind === 'run').reverse().map((r) => {
+        const v = runView(r, all)
+        return [nameOf(r.asm), gt.modes[r.data.mode], gt.sides[r.data.side], r.by, local(r.at), v.finished ? gt.logTitle(r.data, runSummary(v)) : gt.work.open]
+      }),
+    )
+    table(
+      g.sheets.log,
+      [[c.at, 17], [c.by, 18], [c.status, 18], [c.asm, 26], [c.kind, 10], [c.name, 30], [c.n, 8], [c.field, 18], [c.value, 34], [c.source, 34], [c.note, 34]],
+      [...all].reverse().filter((r) => (ITEMS as readonly string[]).includes(r.kind)).flatMap((r) => {
+        const prev = all.find((y) => y.id === r.id && y.version === r.version - 1)?.data ?? {}
+        const lead: Cell[] = [local(r.at), r.by, gt.ui.by[r.status], nameOf(r.asm ?? r.id), gt.kinds[r.kind as 'part'].one, r.data.title, r.version]
+        const lines = changedFields(prev, r.data).map((f): Cell[] => [...lead, gt.fields[r.kind as 'part'].find((y) => y.id === f)?.label ?? t.ui.cancelReason, text(r.kind, f, r.data[f]), r.src[f] || null, r.note || null])
+        return lines.length ? lines : [[...lead, null, null, null, r.note || null]]
+      }),
+    )
+  }
 
   const owner = (p: PhotoRow) => entries.find((e) => e.id === p.entry)
   const list = [...photos].sort((a, b) => b.at.localeCompare(a.at))

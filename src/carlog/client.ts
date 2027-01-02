@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { carLog as t } from '../data/carLog'
+import type { Row as GuideRow } from '../guide/model'
 import type { Actor, Dept, Person, Role } from './team'
 import type { Data, Entry, FieldError, Kind, LogRow, PhotoRow, Version } from './model'
 
@@ -105,7 +106,7 @@ export type TeamAction =
   | { act: 'add'; depts: Dept[]; role: Role }
   | { act: 'edit'; id: string; depts: Dept[]; role: Role }
   | { act: 'code' | 'leave'; id: string }
-  | { act: 'lock' | 'unlock' | 'logout' | 'master' }
+  | { act: 'lock' | 'unlock' | 'logout' | 'master' | 'backupKey' }
 
 /** כניסה עם קוד: לא צריך קישור */
 export async function login(code: string, name: string): Promise<{ token?: string; error?: string }> {
@@ -263,6 +264,18 @@ export function useCarLog(key: string) {
     return json.publicKey
   }, [key])
 
+  /** כל השורות של מדריך אורנע. רק למי שנכנס עם קוד. */
+  const guideRows = useCallback(async () => {
+    const rows: GuideRow[] = []
+    for (let after: number | null = 0; after !== null; ) {
+      const { status, json }: Awaited<ReturnType<typeof request>> = await request(key, `?guide=${after}`, undefined, 60_000)
+      if (status !== 200 || !json.rows) throw new Error('guide')
+      rows.push(...(json.rows as unknown as GuideRow[]))
+      after = json.next ?? null
+    }
+    return rows
+  }, [key])
+
   /** כל הגרסאות של כל הרשומות, בחלקים */
   const everything = useCallback(async () => {
     const rows: LogRow[] = []
@@ -291,6 +304,6 @@ export function useCarLog(key: string) {
     [key],
   )
 
-  return { me, people, guest, locked, team, phase, entries, backup, everything, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
+  return { me, people, guest, locked, team, phase, entries, backup, everything, guideRows, test, error, syncedAt, live, refresh, save, history, sendPhoto, photo, push, pushKey }
 }
 export type CarLogApi = ReturnType<typeof useCarLog>

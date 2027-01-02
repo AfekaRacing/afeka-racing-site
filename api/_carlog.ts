@@ -4,6 +4,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { CARD_ID, carState, changedFields, check, checkParts, isCommon, isKind, MAX_NAME, MAX_PHOTO_BYTES, normalize, photosOf, sameName, UUID, type Data, type Entry, type LogRow, type PhotoRow } from '../src/carlog/model.js'
 
+import { createGuide } from './_guide.js'
 import { createTeam, type Access } from './_team.js'
 import { allowed, guestActor, signed } from '../src/carlog/team.js'
 import { carLog as t } from '../src/data/carLog.js'
@@ -12,7 +13,7 @@ export type Query = (text: string, params?: unknown[]) => Promise<Record<string,
 export type CarLogRequest = {
   method: string
   key: string
-  params: { since?: string; entry?: string; photo?: string; push?: string; all?: string; xlsx?: string; remind?: string }
+  params: { since?: string; entry?: string; photo?: string; push?: string; all?: string; xlsx?: string; remind?: string; guide?: string; gphoto?: string; gphotos?: string }
   body?: unknown
 }
 export type PushSub = { endpoint: string; p256dh: string; auth: string }
@@ -136,10 +137,22 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
   // נתוני ניסיון נשמרים בטבלה נפרדת, כי אי אפשר למחוק רשומות
   const table = opts.test ? 'car_log_test' : 'car_log'
   const team = createTeam(q, { table, key: opts.key, latest: () => latest(), tell, now: opts.now ?? (() => new Date()) })
+  const room = async () => {
+    const [size] = await q('select pg_database_size(current_database()) as bytes')
+    return Number(size.bytes) <= (opts.photoSpace ?? PHOTO_SPACE)
+  }
+  const guide = createGuide(q, {
+    table,
+    room,
+    addNote: async (id, data, by) => {
+      await q(`insert into ${table} (entry_id, version, kind, data, by_name) values ($1, 1, 'note', $2::jsonb, $3) on conflict (entry_id, version) do nothing`, [id, JSON.stringify(normalize('note', data)), by])
+    },
+  })
   let ready: Promise<void> | null = null
   const create = async () => {
     await createTable(q, table)
     await team.create()
+    await guide.create()
   }
   const setup = () =>
     (ready ??= create()
@@ -178,6 +191,9 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     }))
 
   async function read(p: CarLogRequest['params'], who: Access): Promise<Reply> {
+    /** המדריך פתוח רק למי שנכנס עם קוד אישי, ולקישור הגיבוי */
+    const inside = !!who.actor || !!who.backup
+    if (p.guide !== undefined || p.gphoto || p.gphotos) return guide.read(p, inside)
     if (p.all !== undefined) {
       if (!/^\d{1,15}$/.test(p.all)) return { status: 400, body: { error: 'בקשה לא תקינה' } }
       const rows = await history(Number(p.all), PAGE)
@@ -186,7 +202,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     }
     if (p.xlsx) {
       const { buildCarLog } = await import('../src/carlog/excel.js')
-      const wb = buildCarLog(await history(), await photoList(), { now: new Date().toISOString(), test: opts.test })
+      const wb = buildCarLog(await history(), await photoList(), { now: new Date().toISOString(), test: opts.test, guide: inside ? await guide.all() : undefined })
       return { status: 200, body: { xlsx: Buffer.from(await wb.xlsx.writeBuffer()).toString('base64') } }
     }
     if (p.push) return opts.push ? { status: 200, body: { publicKey: opts.push.publicKey } } : { status: 503, body: { error: t.push.off } }
@@ -286,8 +302,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     }
     if (by.length < 2 || by.length > MAX_NAME) return { status: 400, body: { error: 'חסר שם המדווח' } }
     if (jpeg.length * 0.75 > MAX_PHOTO_BYTES + 3) return { status: 413, body: { error: 'התמונה גדולה מדי' } }
-    const [size] = await q('select pg_database_size(current_database()) as bytes')
-    if (Number(size.bytes) > (opts.photoSpace ?? PHOTO_SPACE)) {
+    if (!(await room())) {
       return { status: 507, body: { error: 'נגמר המקום לתמונות. אפשר לשמור את הדיווח בלי תמונה.' } }
     }
     await q(`insert into ${table}_photos (id, entry_id, jpeg, by_name) values ($1, $2, decode($3, 'base64'), $4) on conflict (id) do nothing`, [
@@ -306,6 +321,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     // מי שנכנס עם קוד: השם נקבע בשרת, ולא לפי מה שהטלפון שלח
     const body = actor && raw && typeof raw === 'object' ? { ...raw, by: actor.name } : raw
     if (body && typeof body === 'object' && 'team' in body) return team.write(body.team, who)
+    if (body && typeof body === 'object' && 'guide' in body) return guide.write(body.guide, who.actor)
     if (!who.actor && (await team.taken(typed.replace(/\s*\(אורח\)/g, '')))) return { status: 403, body: { error: t.team.taken } }
     if (body && typeof body === 'object' && 'photo' in body) return writePhoto(body)
     if (body && typeof body === 'object' && 'push' in body) return writePush(body, who)
@@ -414,7 +430,7 @@ export function createCarLog(q: Query, opts: { key: string; test: boolean; photo
     if (!who) return { status: 401, body: { error: 'הקישור לא תקף' } }
     if (who.backup) {
       // קישור הגיבוי קורא הכל, ולא רושם כלום מלבד מתי נשמר גיבוי
-      const ok = req.method === 'GET' ? req.params.all !== undefined || req.params.xlsx || req.params.photo : !!req.body && typeof req.body === 'object' && 'backup' in req.body
+      const ok = req.method === 'GET' ? req.params.all !== undefined || req.params.xlsx || req.params.photo || req.params.guide !== undefined || req.params.gphoto || req.params.gphotos : !!req.body && typeof req.body === 'object' && 'backup' in req.body
       if (!ok) return { status: 403, body: { error: t.team.backupOnly } }
     }
     return req.method === 'GET' ? read(req.params, who) : write(req.body, who)

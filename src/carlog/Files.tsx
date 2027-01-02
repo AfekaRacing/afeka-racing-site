@@ -32,7 +32,8 @@ export function Files({ api }: { api: CarLogApi }) {
     setSaid('')
     setBusy(t.files.loading)
     try {
-      const [{ rows, photos }, { buildCarLog }] = await Promise.all([api.everything(), import('./excel')])
+      const inside = !!api.me && api.me.role !== 'guest'
+      const [{ rows, photos }, { buildCarLog }, guide] = await Promise.all([api.everything(), import('./excel'), inside ? api.guideRows() : undefined])
       const jpegs = new Map<string, Jpeg>()
       for (const [i, p] of photos.entries()) {
         setBusy(t.files.photos(i + 1, photos.length))
@@ -40,7 +41,7 @@ export function Files({ api }: { api: CarLogApi }) {
       }
       setBusy(t.files.building)
       const now = new Date()
-      const data = await buildCarLog(rows, photos, { now: now.toISOString(), test: api.test, jpegs }).xlsx.writeBuffer()
+      const data = await buildCarLog(rows, photos, { now: now.toISOString(), test: api.test, jpegs, guide }).xlsx.writeBuffer()
       const url = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
       const a = document.createElement('a')
       a.href = url

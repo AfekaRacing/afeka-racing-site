@@ -12,6 +12,8 @@ images-source/
 
 # קבצי SolidWorks גדולים: לא נכנסים ל-Git
 Solid Assembly/
+Solar Car/
+Solar Car.zip
 models-source/
 # כלי הייצוא מ-SolidWorks: נבנה מקומית, וספריות SolidWorks לא נכנסות ל-Git
 scripts/cad/*.exe

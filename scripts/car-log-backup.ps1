@@ -83,16 +83,49 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $work 'car-log.xlsx'), [Convert]::FromBase64String($Matches[1]))
   } catch { $excel = 'WITHOUT Excel: ' + $_.Exception.Message }
 
+  # 4. The guide. A guest link may not read it, so the log says when it is missing
+  $guide = 'WITHOUT the guide (this link may not read it)'
+  $mayGuide = $true
+  try { [void](New-Client).DownloadString($api + '?gphotos=1') }
+  catch {
+    $code = if ($_.Exception.InnerException -is [Net.WebException]) { [int]$_.Exception.InnerException.Response.StatusCode } else { 0 }
+    # 400: a site version from before the guide
+    if ($code -in 400, 403) { $mayGuide = $false } else { throw }
+  }
+  if ($mayGuide -and (Get-Text '?gphotos=1') -match '^\{"photos":') {
+    $pages = New-Object Collections.Generic.List[string]
+    $after = 0; $guideRows = 0
+    while ($null -ne $after) {
+      $text = Get-Text "?guide=$after"
+      $page = ConvertFrom-Json $text
+      $pages.Add($text)
+      $guideRows += @($page.rows).Count
+      $after = $page.next
+    }
+    [IO.File]::WriteAllText((Join-Path $work 'guide.json'), ('{"pages":[' + ($pages -join ',') + ']}'), $utf8)
+    $dir = Join-Path $Folder 'guide-photos'
+    [void](New-Item -ItemType Directory -Force -Path $dir)
+    foreach ($p in @((ConvertFrom-Json (Get-Text '?gphotos=1')).photos)) {
+      if ($p.id -notmatch '^[0-9a-fA-F-]{36}$') { throw 'Unexpected photo id' }
+      $file = Join-Path $dir ($p.id + '.jpg')
+      if (Test-Path $file) { continue }
+      $jpeg = (ConvertFrom-Json (Get-Text "?gphoto=$($p.id)")).jpeg
+      [IO.File]::WriteAllBytes($file + '.part', [Convert]::FromBase64String($jpeg))
+      Move-Item -LiteralPath ($file + '.part') -Destination $file -Force
+    }
+    $guide = "guide: $guideRows rows"
+  }
+
   Move-Item -LiteralPath $work -Destination $done
   $work = $null
 
-  # 4. Tell the site, so everyone sees when the last backup ran
+  # 5. Tell the site, so everyone sees when the last backup ran
   if ($excel -eq 'with Excel') {
     $c = New-Client
     $c.Headers.Add('Content-Type', 'application/json')
     [void]$c.UploadString($api, '{"backup":{"last":' + $last + ',"photos":' + $photos.Count + '}}')
   }
-  Write-Log "OK: $rows saves, $($photos.Count) photos, $excel"
+  Write-Log "OK: $rows saves, $($photos.Count) photos, $excel, $guide"
 
   if ($Install) {
     [void](New-Item -ItemType Directory -Force -Path $ScriptFolder)

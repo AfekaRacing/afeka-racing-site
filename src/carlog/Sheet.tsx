@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { carLog as t, type FieldDef } from '../data/carLog'
+import { Link } from 'react-router-dom'
+import { readRef } from './guideRef'
 import { Gallery, photoBody, PhotoPicker, type NewPhoto } from './photos'
 import { loadDraft, saveDraft, type CarLogApi, type Draft } from './client'
 import { FaultTasks, TaskPanel } from './Tasks'
@@ -547,7 +549,7 @@ export function NewReport({ api, by, first, onClose, onChangeName, onSaved }: Ne
     blank(kind, me?.depts.length === 1 && (kind === 'task' || kind === 'spare' || (kind === 'change' && !data?.what)) ? { dept: me.depts[0], ...data } : data)
   const [draft, setDraft] = useState<Draft | null>(() => {
     const d = loadDraft()
-    const same = d && first && d.kind === first.kind && d.data.what === first.data?.what && !first.data?.part && !first.data?.slot && !first.data?.fault
+    const same = d && first && d.kind === first.kind && d.data.what === first.data?.what && !first.data?.part && !first.data?.slot && !first.data?.fault && !first.data?.guide
     return first && !same ? fresh(first.kind, first.data) : d
   })
   const [resumed, setResumed] = useState(() => !!draft && draft.id === loadDraft()?.id)
@@ -625,6 +627,7 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
     setBase(entry)
     setMode(m)
   }
+  const ref = readRef(data.guide)
   const active = kind === 'fault' && !data.cancelled && data.status !== 'closed'
   const r = rightsOf(api.me, entry, api.entries, by)
   const back = r.treat || sameName(entry.createdBy, by)
@@ -692,6 +695,11 @@ export function EntryDetails({ api, by, entry, onClose, onSaved, onOpen, onRepor
       {kind === 'task' && <TaskPanel key={`task${entry.version}`} api={api} entry={entry} onOpen={onOpen} onSaved={onSaved} />}
       {kind === 'fault' && <FaultTasks api={api} fault={entry} onOpen={onOpen} onAdd={(d) => onReport(d, 'task')} />}
       <Gallery api={api} ids={photosOf(data)} />
+      {ref && api.me && api.me.role !== 'guest' && (
+        <Link className="cl-link" to={`/guide/${ref.no}${ref.side && `/${ref.side}`}`}>
+          {t.guideRef.open}: {showValue(api.entries, kind, 'guide', data.guide)}
+        </Link>
+      )}
       <dl className="cl-dl">
         {rows.map((f) => (
           <div key={f}>

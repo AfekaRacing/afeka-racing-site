@@ -709,6 +709,22 @@ div.cl-card {
   gap: 12px;
 }
 
+/* כניסה למדריך אורנע */
+.cl-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: inherit;
+  text-decoration: none;
+}
+.cl-guide strong,
+.cl-guide small {
+  display: block;
+}
+.cl-guide strong {
+  font-size: 1.25rem;
+}
+
 /* ק"מ וכרטיס הרכב */
 .cl-km {
   gap: 6px;

@@ -1,4 +1,5 @@
 // ספר הרכב: הכללים. אותו קוד רץ בדף (כדי להראות מה חסר) ובשרת (כדי שאי אפשר יהיה לעקוף).
+import { GUIDE_REF } from './guideRef.js'
 
 /** card: כרטיס הרכב. רשומה אחת קבועה. part: רכיב אחד, כמו צמיג או מחשב רכב. spare: סוג של חלק חילוף במלאי. את שלושתם כל אחד מעדכן. */
 export type Kind = 'fault' | 'change' | 'trip' | 'note' | 'card' | 'part' | 'spare' | 'task'
@@ -60,6 +61,8 @@ const FIELDS: Record<Kind, string[]> = {
   change: ['title', 'what', 'slot', 'partOut', 'partIn', ...WHEELS, 'part', 'ver', 'date', 'dept', 'why', 'before', 'after', 'revert', 'used', 'update', 'photos'],
   note: ['title', 'update', 'photos'],
 }
+/** רשומות שיכולות להצביע על מכלול במדריך אורנע */
+const LINKED: Kind[] = ['fault', 'change', 'part', 'note']
 const OPTIONS: Record<string, string[]> = {
   progress: ['todo', 'moving', 'stuck', 'done', 'approved'],
   severity: ['S1', 'S2', 'S3'],
@@ -246,10 +249,11 @@ export const needsApproval = (kind: Kind, prev: Data | null, next: Data) =>
 /** מנקה רווחים, שדות ריקים ושדות שלא קשורים לסוג הרשומה */
 export function normalize(kind: Kind, raw: Record<string, unknown>): Data {
   const d: Data = {}
-  for (const f of kind === 'card' ? FIELDS.card : [...FIELDS[kind], 'cancelled']) {
+  for (const f of kind === 'card' ? FIELDS.card : [...FIELDS[kind], ...(LINKED.includes(kind) ? ['guide'] : []), 'cancelled']) {
     const v = raw[f]
     if (typeof v === 'string' && v.trim()) d[f] = v.trim()
   }
+  if (d.guide && !GUIDE_REF.test(d.guide)) delete d.guide
   // 1,200 נשמר כ-1200
   for (const f of NUMBERS) if (d[f] && /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(d[f])) d[f] = d[f].replace(/,/g, '')
   if (kind === 'trip') for (const [by, fields] of Object.entries(DISTANCE)) if (by !== d.by) for (const f of fields) delete d[f]

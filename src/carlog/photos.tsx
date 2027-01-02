@@ -3,6 +3,9 @@ import { carLog as t } from '../data/carLog'
 import type { CarLogApi } from './client'
 import { MAX_PHOTO_BYTES, MAX_PHOTOS } from './model'
 
+/** גם מדריך אורנע משתמש ברכיבים האלה, עם התמונות שלו */
+export type PhotoSource = Pick<CarLogApi, 'photo'>
+
 /** תמונה שנבחרה ועוד לא נשמרה. נשארת בזיכרון עד השמירה. */
 export type NewPhoto = { id: string; url: string; sent?: boolean }
 
@@ -10,7 +13,7 @@ const SIDE = 1600
 const base64 = (url: string) => url.slice(url.indexOf(',') + 1)
 
 /** מקטין ל-JPEG. הציור מחדש גם מוחק את פרטי הצילום, כולל המיקום. */
-async function shrink(file: File): Promise<string> {
+export async function shrink(file: File): Promise<string> {
   const src = URL.createObjectURL(file)
   try {
     const img = new Image()
@@ -36,7 +39,7 @@ async function shrink(file: File): Promise<string> {
 
 export const photoBody = (p: NewPhoto) => base64(p.url)
 
-function Saved({ api, id, n, onRemove }: { api: CarLogApi; id: string; n: number; onRemove?: () => void }) {
+function Saved({ api, id, n, onRemove }: { api: PhotoSource; id: string; n: number; onRemove?: () => void }) {
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
   const load = () => {
@@ -78,7 +81,7 @@ function Thumb({ url, n, onRemove }: { url: string; n: number; onRemove?: () => 
   )
 }
 
-export function Gallery({ api, ids }: { api: CarLogApi; ids: string[] }) {
+export function Gallery({ api, ids }: { api: PhotoSource; ids: string[] }) {
   if (!ids.length) return null
   return (
     <ul className="cl-photos">
@@ -90,18 +93,19 @@ export function Gallery({ api, ids }: { api: CarLogApi; ids: string[] }) {
 }
 
 type PickerProps = {
-  api: CarLogApi
+  api: PhotoSource
   saved: string[]
   added: NewPhoto[]
   /** רק מי שדיווח יכול להוריד תמונה ששמורה כבר */
   onDrop?: (id: string) => void
+  max?: number
   onAdded: (f: (list: NewPhoto[]) => NewPhoto[]) => void
 }
 
-export function PhotoPicker({ api, saved, added, onDrop, onAdded }: PickerProps) {
+export function PhotoPicker({ api, saved, added, onDrop, onAdded, max = MAX_PHOTOS }: PickerProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const room = MAX_PHOTOS - saved.length - added.length
+  const room = max - saved.length - added.length
 
   async function pick(files: File[]) {
     if (!files.length) return
